@@ -1,0 +1,159 @@
+// This file defines your entire database
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============= AUTHENTICATION =============
+model User {
+  id            String     @id @default(cuid())
+  email         String     @unique
+  passwordHash  String
+  fullName      String
+  phone         String?
+  
+  // Relationships
+  businesses    Business[]
+  conversations Conversation[]
+  
+  // Timestamps
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  
+  @@index([email])
+}
+
+// ============= BUSINESS CONFIG =============
+model Business {
+  id                    String   @id @default(cuid())
+  userId                String
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Core info
+  name                  String
+  description           String?
+  industry              String   // "clinic", "restaurant", "salon", "tutor", "shop"
+  
+  // WhatsApp configuration
+  whatsappPhoneNumber   String   @unique
+  whatsappBusinessId    String
+  whatsappAccessToken   String   @db.Text // Long token, needs Text type
+  
+  // AI Configuration
+  systemPrompt          String   @db.Text // Custom instructions for Claude
+  language              String   @default("urdu") // "urdu", "roman_urdu", "english"
+  
+  // Billing
+  stripeCustomerId      String?
+  subscriptionStatus    String   @default("free") // "free", "active", "canceled"
+  subscriptionPlanId    String?
+  monthlyMessageLimit   Int      @default(100)    // Free tier limit
+  messagesUsedThisMonth Int      @default(0)
+  billingCycleStart     DateTime @default(now())
+  
+  // Feature flags
+  isActive              Boolean  @default(true)
+  
+  // Relationships
+  conversations         Conversation[]
+  webhookEvents         WebhookEvent[]
+  payments              Payment[]
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@index([userId])
+  @@index([whatsappPhoneNumber])
+}
+
+// ============= CONVERSATIONS =============
+model Conversation {
+  id           String   @id @default(cuid())
+  businessId   String
+  business     Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // WhatsApp customer info
+  customerPhoneNumber String
+  customerName        String?
+  
+  // Context window (for multi-turn conversations)
+  messageHistory      Message[]
+  lastMessageAt       DateTime  @default(now())
+  isActive            Boolean   @default(true)
+  
+  // Timestamps
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  
+  @@index([businessId])
+  @@index([customerPhoneNumber])
+  @@unique([businessId, customerPhoneNumber])
+}
+
+// ============= MESSAGES =============
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  
+  // Message content
+  role           String   // "user" or "assistant"
+  content        String   @db.Text
+  tokens         Int      @default(0) // For cost tracking
+  
+  // Media handling (optional)
+  mediaUrl       String?
+  mediaType      String?  // "image", "document", "audio"
+  
+  // Metadata
+  whatsappMessageId String? // WhatsApp's message ID for deduplication
+  
+  // Timestamps
+  createdAt      DateTime @default(now())
+  
+  @@index([conversationId])
+  @@index([whatsappMessageId])
+}
+
+// ============= WEBHOOK EVENTS (for debugging) =============
+model WebhookEvent {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  
+  eventType  String   // "message_received", "message_sent", "status_update"
+  payload    String   @db.Json
+  processed  Boolean  @default(false)
+  error      String?  @db.Text
+  
+  createdAt  DateTime @default(now())
+  
+  @@index([businessId])
+  @@index([processed])
+}
+
+// ============= PAYMENTS (for Stripe webhooks) =============
+model Payment {
+  id              String   @id @default(cuid())
+  businessId      String
+  business        Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  
+  // Stripe info
+  stripePaymentId String   @unique
+  amount          Int      // in cents
+  currency        String   @default("PKR")
+  status          String   // "pending", "succeeded", "failed"
+  
+  // Timestamps
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@index([businessId])
+}
