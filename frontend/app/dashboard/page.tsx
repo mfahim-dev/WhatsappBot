@@ -8,6 +8,7 @@ import api from '@/lib/api'
 type Business = {
   id: string; name: string; industry: string; whatsappPhoneNumber?: string; isBotPaused: boolean;
   messagesUsedThisMonth: number; monthlyMessageLimit: number;
+  setupCompletion: number;
   _count: { conversations: number; leads: number }
 }
 
@@ -49,7 +50,7 @@ export default function DashboardPage() {
         <section className="rounded-[1.7rem] bg-[#174b3a] p-7 text-white sm:p-8">
           <div className="flex items-center justify-between"><div><p className="text-sm text-[#b9d0c6]">Pilot checklist</p><h2 className="mt-1 text-2xl font-semibold">Get ready for the first enquiry</h2></div><Bot className="text-[#9fc3b3]" /></div>
           <div className="mt-7 space-y-3">
-            <Checklist done title="Business profile created" />
+            <Checklist done={business.setupCompletion === 100} title={`Business profile ${business.setupCompletion}% complete`} />
             <Checklist done={Boolean(business.whatsappPhoneNumber)} title="WhatsApp Cloud API connected" />
             <Checklist done={business._count.conversations > 0} title="First test conversation completed" />
           </div>

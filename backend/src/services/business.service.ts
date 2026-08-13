@@ -22,6 +22,7 @@ export class BusinessService {
       assistantName?: string;
       welcomeMessage?: string;
       language?: string;
+      systemPrompt?: string;
     }
   ) {
     validateBusinessName(input.name);
@@ -54,6 +55,7 @@ export class BusinessService {
         welcomeMessage: input.welcomeMessage || 'Thank you for contacting us. How can we help you today?',
         industry: input.industry || 'other',
         language: input.language || 'english',
+        systemPrompt: input.systemPrompt || '',
       },
     });
 
@@ -92,13 +94,21 @@ export class BusinessService {
         createdAt: true,
         address: true,
         openingHours: true,
+        description: true,
+        knowledgeBase: true,
+        bookingInstructions: true,
         assistantName: true,
+        welcomeMessage: true,
+        language: true,
         isBotPaused: true,
         _count: { select: { conversations: true, leads: true } },
       },
     });
 
-    return businesses;
+    return businesses.map((business) => ({
+      ...business,
+      setupCompletion: this.calculateSetupCompletion(business),
+    }));
   }
 
   async updateBusiness(
@@ -199,7 +209,29 @@ export class BusinessService {
 
   toPublicBusiness<T extends Record<string, any>>(business: T) {
     const { whatsappAccessToken: _token, ...safeBusiness } = business;
-    return safeBusiness;
+    return {
+      ...safeBusiness,
+      setupCompletion: this.calculateSetupCompletion(safeBusiness),
+    };
+  }
+
+  private calculateSetupCompletion(business: Record<string, any>): number {
+    const readinessFields = [
+      business.name,
+      business.industry,
+      business.description,
+      business.address,
+      business.openingHours,
+      business.knowledgeBase,
+      business.bookingInstructions,
+      business.assistantName,
+      business.welcomeMessage,
+      business.language,
+    ];
+    const completed = readinessFields.filter((value) =>
+      typeof value === 'string' ? value.trim().length > 0 : Boolean(value)
+    ).length;
+    return Math.round((completed / readinessFields.length) * 100);
   }
 }
 

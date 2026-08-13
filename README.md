@@ -10,6 +10,7 @@ The local application foundation is working:
 
 - business-owner signup and login
 - configurable business and assistant profiles
+- six-step guided onboarding with validation, saved progress, review, and readiness tracking
 - English, Urdu, and Roman Urdu response modes
 - conversation inbox and human takeover
 - dashboard-based assistant simulator with persistent test conversations
@@ -153,6 +154,19 @@ npm run build
 After creating a business, open <http://localhost:3000/dashboard/test-assistant>. The simulator saves messages to the real Conversations inbox and creates a test lead when it detects booking or sales intent. Use **Reset test** to remove the simulator conversation and its test lead.
 
 Without `ANTHROPIC_API_KEY`, responses are clearly labeled **Preview mode** and use deterministic matching against saved hours, address, booking instructions, and knowledge-base facts. When the key is configured, the same page switches to live AI mode automatically.
+
+## Guided business onboarding
+
+Business Setup is divided into six saved steps:
+
+1. business profile and industry
+2. approved services, products, prices, policies, and FAQs
+3. address, opening hours, and escalation contact
+4. lead, order, quotation, or booking instructions
+5. assistant name, language, welcome message, and optional rules
+6. readiness review and optional Meta WhatsApp credentials
+
+WhatsApp credentials do not block profile completion or simulator testing. The dashboard reports profile readiness separately from the Meta connection status.
 
 ## Meta WhatsApp connection
 

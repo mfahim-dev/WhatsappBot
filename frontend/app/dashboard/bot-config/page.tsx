@@ -1,30 +1,41 @@
 'use client'
 
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Bot, CheckCircle2, KeyRound, Pause, Play, Save, Sparkles } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bot, Building2, Check, CheckCircle2, ClipboardList, KeyRound, MapPin, MessageSquareText, Pause, Play, Save, Sparkles } from 'lucide-react'
 import api from '@/lib/api'
 
 type FormState = {
   name: string; industry: string; description: string; address: string; openingHours: string;
-  bookingInstructions: string; emergencyContact: string; knowledgeBase: string;
+  bookingInstructions: string; emergencyContact: string; knowledgeBase: string; systemPrompt: string;
   assistantName: string; welcomeMessage: string; language: string;
   whatsappPhoneNumber: string; whatsappPhoneNumberId: string;
   whatsappBusinessId: string; whatsappAccessToken: string; isBotPaused: boolean;
 }
 
 const initial: FormState = {
-  name: '', industry: 'other', description: '', address: '', openingHours: '', bookingInstructions: '',
-  emergencyContact: '', knowledgeBase: '', assistantName: 'Business Assistant',
-  welcomeMessage: 'Thank you for contacting us. How can we help you today?', language: 'english',
+  name: '', industry: 'aesthetic_clinic', description: '', address: '', openingHours: '',
+  bookingInstructions: '', emergencyContact: '', knowledgeBase: '', systemPrompt: '',
+  assistantName: 'Business Assistant', welcomeMessage: 'Thank you for contacting us. How can we help you today?', language: 'english',
   whatsappPhoneNumber: '', whatsappPhoneNumberId: '', whatsappBusinessId: '', whatsappAccessToken: '', isBotPaused: false,
 }
+
+const steps = [
+  { title: 'Business', short: 'Business profile', icon: Building2 },
+  { title: 'Offerings', short: 'Services & prices', icon: Sparkles },
+  { title: 'Operations', short: 'Location & hours', icon: MapPin },
+  { title: 'Leads', short: 'Enquiry capture', icon: ClipboardList },
+  { title: 'Assistant', short: 'Tone & language', icon: Bot },
+  { title: 'Review', short: 'Review & connect', icon: CheckCircle2 },
+] as const
 
 export default function BotConfigPage() {
   const router = useRouter()
   const [businessId, setBusinessId] = useState<string | null>(null)
   const [form, setForm] = useState<FormState>(initial)
+  const [step, setStep] = useState(0)
   const [saving, setSaving] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
 
@@ -39,76 +50,118 @@ export default function BotConfigPage() {
       setBusinessId(id)
       const response: any = await api.get(`/businesses/${id}`)
       const data = response.data
-      setForm((current) => ({ ...current, ...Object.fromEntries(Object.keys(current).map((key) => [key, data[key] ?? current[key as keyof FormState]])), whatsappAccessToken: '' }))
+      setForm((current) => ({
+        ...current,
+        ...Object.fromEntries(Object.keys(current).map((key) => [key, data[key] ?? current[key as keyof FormState]])),
+        whatsappAccessToken: '',
+      }))
     }
-    load().catch(() => setError('We could not load the business settings.'))
+    load().catch(() => setError('We could not load the business settings.')).finally(() => setLoading(false))
   }, [])
 
-  const set = (key: keyof FormState, value: string | boolean) => setForm((current) => ({ ...current, [key]: value }))
-  const submit = async (event: FormEvent) => {
-    event.preventDefault(); setSaving(true); setError(''); setSaved(false)
+  const readiness = useMemo(() => {
+    const fields = [form.name, form.industry, form.description, form.address, form.openingHours, form.knowledgeBase, form.bookingInstructions, form.assistantName, form.welcomeMessage, form.language]
+    return Math.round((fields.filter((value) => value.trim()).length / fields.length) * 100)
+  }, [form])
+
+  const set = (key: keyof FormState, value: string | boolean) => {
+    setSaved(false)
+    setForm((current) => ({ ...current, [key]: value }))
+  }
+
+  const validateStep = () => {
+    if (step === 0 && (!form.name.trim() || !form.description.trim())) return 'Add a business name and short description to continue.'
+    if (step === 1 && !form.knowledgeBase.trim()) return 'Add at least one approved service, product, price, or FAQ.'
+    if (step === 2 && (!form.address.trim() || !form.openingHours.trim())) return 'Add the business address and opening hours.'
+    if (step === 3 && !form.bookingInstructions.trim()) return 'Explain which customer details staff need for follow-up.'
+    if (step === 4 && (!form.assistantName.trim() || !form.welcomeMessage.trim())) return 'Add an assistant name and welcome message.'
+    return ''
+  }
+
+  const save = async (moveNext = false) => {
+    const validationError = validateStep()
+    if (validationError) { setError(validationError); return false }
+    setSaving(true); setError(''); setSaved(false)
     try {
       const payload: Record<string, string | boolean> = { ...form }
       if (!payload.whatsappAccessToken) delete payload.whatsappAccessToken
-      const response: any = businessId ? await api.patch(`/businesses/${businessId}`, payload) : await api.post('/businesses', payload)
+      const response: any = businessId
+        ? await api.patch(`/businesses/${businessId}`, payload)
+        : await api.post('/businesses', payload)
       const id = response.data.id
-      setBusinessId(id); setSaved(true)
       if (!businessId) router.replace(`/dashboard/bot-config?id=${id}`)
+      setBusinessId(id); setSaved(true)
+      if (moveNext && step < steps.length - 1) setStep((current) => current + 1)
+      return true
     } catch (err: any) {
       setError(err?.error?.message || err?.message || 'The business settings could not be saved.')
+      return false
     } finally { setSaving(false) }
   }
 
+  const submit = (event: FormEvent) => { event.preventDefault(); void save(step < steps.length - 1) }
+  const finish = async () => {
+    const savedSuccessfully = await save(false)
+    if (savedSuccessfully) router.push('/dashboard/test-assistant')
+  }
+
+  if (loading) return <div className="mx-auto h-[650px] max-w-6xl animate-pulse rounded-[2rem] bg-white" />
+
   return (
-    <div className="mx-auto max-w-5xl">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div><p className="text-sm font-medium text-[#73807a]">Assistant configuration</p><h1 className="display-font mt-1 text-4xl sm:text-5xl">Teach it how your business works.</h1><p className="mt-3 max-w-2xl leading-7 text-[#6d7873]">Choose a business type, add approved facts, and define the customer details to capture.</p></div>
-        {businessId && <button type="button" onClick={() => set('isBotPaused', !form.isBotPaused)} className={`inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold ${form.isBotPaused ? 'bg-[#e7eee9] text-[#174b3a]' : 'bg-[#f8e7e1] text-[#9b4b38]'}`}>{form.isBotPaused ? <Play size={16} /> : <Pause size={16} />}{form.isBotPaused ? 'Resume after save' : 'Pause after save'}</button>}
+    <div className="mx-auto max-w-6xl">
+      <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+        <div><p className="text-sm font-medium text-[#73807a]">Guided business onboarding</p><h1 className="display-font mt-1 text-4xl sm:text-5xl">Build an assistant customers can trust.</h1><p className="mt-3 max-w-2xl leading-7 text-[#6d7873]">Complete one focused step at a time. Your progress is saved as you continue.</p></div>
+        <div className="min-w-48 rounded-2xl bg-white px-5 py-4 shadow-sm"><div className="flex items-center justify-between text-sm"><span className="text-[#69756f]">Setup readiness</span><strong>{readiness}%</strong></div><div className="mt-3 h-2 overflow-hidden rounded-full bg-[#e8ede9]"><div className="h-full rounded-full bg-[#2f7358] transition-all" style={{ width: `${readiness}%` }} /></div></div>
       </div>
 
-      <form onSubmit={submit} className="mt-8 space-y-5">
-        {error && <div className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">{error}</div>}
-        {saved && <div className="flex items-center gap-2 rounded-2xl border border-[#cde1d5] bg-[#eaf5ee] px-5 py-4 text-sm text-[#276046]"><CheckCircle2 size={17} />Business settings saved.</div>}
+      <div className="mt-8 grid gap-6 lg:grid-cols-[250px_1fr]">
+        <aside className="rounded-[1.7rem] bg-[#174b3a] p-4 text-white lg:self-start">
+          {steps.map(({ title, short, icon: Icon }, index) => {
+            const complete = index < step
+            const active = index === step
+            return <button key={title} type="button" onClick={() => setStep(index)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ${active ? 'bg-white text-[#174b3a]' : 'text-[#c5d9d0] hover:bg-white/10 hover:text-white'}`}><span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${active ? 'bg-[#e2eee7]' : complete ? 'bg-[#b9dec9] text-[#174b3a]' : 'bg-white/10'}`}>{complete ? <Check size={15} /> : <Icon size={15} />}</span><span><span className="block text-xs opacity-70">Step {index + 1}</span><span className="block text-sm font-semibold">{short}</span></span></button>
+          })}
+        </aside>
 
-        <Panel icon={<Sparkles />} eyebrow="Business profile" title="The facts customers ask for">
-          <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="Business name" required value={form.name} onChange={(v) => set('name', v)} placeholder="Your business name" />
-            <label className="text-sm font-medium text-[#44504b]">Business type<select value={form.industry} onChange={(e) => set('industry', e.target.value)} className="mt-2 w-full rounded-xl border border-[#d8ded9] bg-white px-4 py-3 outline-none focus:border-[#39705b]"><option value="other">Other / custom</option><option value="restaurant">Restaurant or cafe</option><option value="ecommerce">Ecommerce store</option><option value="shop">Retail shop</option><option value="salon">Salon or spa</option><option value="aesthetic_clinic">Aesthetic clinic</option><option value="medical_clinic">Medical clinic</option><option value="real_estate">Real estate</option><option value="automotive">Automotive</option><option value="tutor">Education or tutor</option><option value="professional_services">Professional services</option></select></label>
-            <Field label="Assistant name" value={form.assistantName} onChange={(v) => set('assistantName', v)} placeholder="Business Assistant" />
-            <Field label="Business address" value={form.address} onChange={(v) => set('address', v)} placeholder="Building, street, city" />
-            <Field label="Contact for escalation" value={form.emergencyContact} onChange={(v) => set('emergencyContact', v)} placeholder="+92 300 0000000" />
+        <form onSubmit={submit} className="overflow-hidden rounded-[1.7rem] bg-white shadow-sm">
+          <div className="border-b border-[#e8ebe8] px-6 py-6 sm:px-9"><p className="text-xs font-semibold uppercase tracking-[.17em] text-[#89938f]">Step {step + 1} of {steps.length}</p><h2 className="mt-2 text-2xl font-semibold">{steps[step].title}</h2></div>
+          <div className="min-h-[470px] p-6 sm:p-9">
+            {error && <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">{error}</div>}
+            {saved && <div className="mb-6 flex items-center gap-2 rounded-2xl border border-[#cde1d5] bg-[#eaf5ee] px-5 py-4 text-sm text-[#276046]"><CheckCircle2 size={17} />Progress saved.</div>}
+            {step === 0 && <BusinessStep form={form} set={set} />}
+            {step === 1 && <OfferingsStep form={form} set={set} />}
+            {step === 2 && <OperationsStep form={form} set={set} />}
+            {step === 3 && <LeadsStep form={form} set={set} />}
+            {step === 4 && <AssistantStep form={form} set={set} />}
+            {step === 5 && <ReviewStep form={form} set={set} businessId={businessId} readiness={readiness} />}
           </div>
-          <Area label="About the business" value={form.description} onChange={(v) => set('description', v)} placeholder="A short, factual description of what the business offers." />
-          <Area label="Opening hours" value={form.openingHours} onChange={(v) => set('openingHours', v)} placeholder={'Monday–Saturday: 10am–7pm\nSunday: Closed'} />
-          <Area label="Lead, order, or booking instructions" value={form.bookingInstructions} onChange={(v) => set('bookingInstructions', v)} placeholder="Ask for the name, product or service interest, preferred time, and any details staff need to follow up." />
-        </Panel>
-
-        <Panel icon={<Bot />} eyebrow="Knowledge & tone" title="Accurate, business-approved answers">
-          <div className="grid gap-5 sm:grid-cols-2">
-            <label className="text-sm font-medium text-[#44504b]">Conversation language<select value={form.language} onChange={(e) => set('language', e.target.value)} className="mt-2 w-full rounded-xl border border-[#d8ded9] bg-white px-4 py-3 outline-none focus:border-[#39705b]"><option value="english">English</option><option value="urdu">Urdu</option><option value="roman_urdu">Roman Urdu</option></select></label>
-            <Field label="Welcome message" value={form.welcomeMessage} onChange={(v) => set('welcomeMessage', v)} placeholder="How can we help you?" />
+          <div className="flex flex-col-reverse justify-between gap-3 border-t border-[#e8ebe8] bg-[#fafaf7] px-6 py-4 sm:flex-row sm:px-9">
+            <button type="button" onClick={() => setStep((current) => Math.max(0, current - 1))} disabled={step === 0} className="inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-[#56625d] disabled:invisible"><ArrowLeft size={16} />Back</button>
+            <div className="flex flex-col gap-3 sm:flex-row"><button type="button" onClick={() => void save(false)} disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#d4dad5] bg-white px-5 py-3 text-sm font-semibold disabled:opacity-50"><Save size={16} />Save progress</button>{step < steps.length - 1 ? <button disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#174b3a] px-6 py-3 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save & continue'}<ArrowRight size={16} /></button> : <button type="button" onClick={() => void finish()} disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#174b3a] px-6 py-3 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save & test assistant'} <ArrowRight size={16} /></button>}</div>
           </div>
-          <Area rows={10} label="Products, services, pricing and FAQs" value={form.knowledgeBase} onChange={(v) => set('knowledgeBase', v)} placeholder={'Add one approved fact per line. For example:\n\nDelivery is available across Karachi.\nStandard delivery takes 2–3 working days.\nReturns are accepted within 7 days when unused.\nStaff must confirm stock and final totals.'} />
-        </Panel>
-
-        <Panel icon={<KeyRound />} eyebrow="WhatsApp connection" title="Connect Meta Cloud API">
-          <p className="-mt-2 mb-5 text-sm leading-6 text-[#74807b]">You can save the business before connecting WhatsApp. Credentials remain on the server and are never displayed again.</p>
-          <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="Business WhatsApp number" value={form.whatsappPhoneNumber} onChange={(v) => set('whatsappPhoneNumber', v.replace(/\D/g, ''))} placeholder="923001234567" />
-            <Field label="Phone number ID" value={form.whatsappPhoneNumberId} onChange={(v) => set('whatsappPhoneNumberId', v)} placeholder="From Meta WhatsApp setup" />
-            <Field label="Business account ID" value={form.whatsappBusinessId} onChange={(v) => set('whatsappBusinessId', v)} placeholder="WhatsApp Business Account ID" />
-            <Field type="password" label="Permanent access token" value={form.whatsappAccessToken} onChange={(v) => set('whatsappAccessToken', v)} placeholder={businessId ? 'Leave blank to keep existing token' : 'Meta access token'} />
-          </div>
-        </Panel>
-
-        <div className="sticky bottom-4 flex items-center justify-end rounded-2xl border border-[#dfe3df] bg-white/90 p-3 shadow-lg backdrop-blur">
-          <button disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-[#174b3a] px-6 py-3 font-semibold text-white disabled:opacity-60"><Save size={17} />{saving ? 'Saving…' : businessId ? 'Save business settings' : 'Create business assistant'}</button>
-        </div>
-      </form>
+        </form>
+      </div>
     </div>
   )
 }
 
-function Panel({ icon, eyebrow, title, children }: { icon: React.ReactNode; eyebrow: string; title: string; children: React.ReactNode }) { return <section className="rounded-[1.7rem] bg-white p-6 shadow-sm sm:p-8"><div className="mb-7 flex items-center gap-4"><span className="grid h-11 w-11 place-items-center rounded-xl bg-[#e4efe8] text-[#174b3a]">{icon}</span><div><p className="text-xs font-semibold uppercase tracking-[.16em] text-[#89938f]">{eyebrow}</p><h2 className="mt-1 text-xl font-semibold">{title}</h2></div></div><div className="space-y-5">{children}</div></section> }
-function Field({ label, value, onChange, placeholder, required, type = 'text' }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; required?: boolean; type?: string }) { return <label className="text-sm font-medium text-[#44504b]">{label}<input type={type} required={required} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="mt-2 w-full rounded-xl border border-[#d8ded9] px-4 py-3 outline-none transition focus:border-[#39705b] focus:ring-2 focus:ring-[#e1eee7]" /></label> }
-function Area({ label, value, onChange, placeholder, rows = 4 }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; rows?: number }) { return <label className="block text-sm font-medium text-[#44504b]">{label}<textarea rows={rows} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="mt-2 w-full resize-y rounded-xl border border-[#d8ded9] px-4 py-3 leading-6 outline-none transition focus:border-[#39705b] focus:ring-2 focus:ring-[#e1eee7]" /></label> }
+function BusinessStep({ form, set }: StepProps) { return <StepIntro icon={<Building2 />} title="Tell us what the business does" text="This information gives the assistant context and helps choose the correct safety rules."><div className="grid gap-5 sm:grid-cols-2"><Field label="Business name" required value={form.name} onChange={(value) => set('name', value)} placeholder="Example Aesthetics" /><Select label="Business type" value={form.industry} onChange={(value) => set('industry', value)} options={industries} /></div><Area rows={5} label="Short business description" value={form.description} onChange={(value) => set('description', value)} placeholder="Describe the customers you serve and the products or services you provide." /></StepIntro> }
+function OfferingsStep({ form, set }: StepProps) { return <StepIntro icon={<Sparkles />} title="Add approved services, prices and FAQs" text="The assistant must only use facts written here. Put one clear fact on each line."><Area rows={14} label="Business knowledge" value={form.knowledgeBase} onChange={(value) => set('knowledgeBase', value)} placeholder={'Laser consultation: PKR 2,000.\nHydrafacial: from PKR 8,000.\nFinal treatment suitability is confirmed by a qualified practitioner.\nWe accept cash and bank transfer.\nAppointments can be rescheduled with 24 hours notice.'} /><Tip>Never add promises, unapproved prices, or information staff cannot confirm.</Tip></StepIntro> }
+function OperationsStep({ form, set }: StepProps) { return <StepIntro icon={<MapPin />} title="Help customers find and contact you" text="Add the exact location and schedule staff can reliably honour."><Field label="Business address" required value={form.address} onChange={(value) => set('address', value)} placeholder="Building, street, area, city" /><Area label="Opening hours" value={form.openingHours} onChange={(value) => set('openingHours', value)} placeholder={'Monday–Saturday: 10am–7pm\nSunday: Closed'} /><Field label="Escalation contact (optional)" value={form.emergencyContact} onChange={(value) => set('emergencyContact', value)} placeholder="+92 300 0000000" /></StepIntro> }
+function LeadsStep({ form, set }: StepProps) { return <StepIntro icon={<ClipboardList />} title="Define what to collect from interested customers" text="These instructions guide the assistant when someone wants to book, order, request a quote, or speak to staff."><Area rows={8} label="Lead or booking instructions" value={form.bookingInstructions} onChange={(value) => set('bookingInstructions', value)} placeholder="Ask for the customer's name, interested service, preferred date and time, and phone number. Tell them staff will confirm availability." /><Tip>Avoid asking for sensitive medical or payment information in the first WhatsApp conversation.</Tip></StepIntro> }
+function AssistantStep({ form, set }: StepProps) { return <StepIntro icon={<Bot />} title="Choose how the assistant communicates" text="Keep the name friendly, the welcome message short, and custom rules specific."><div className="grid gap-5 sm:grid-cols-2"><Field label="Assistant name" required value={form.assistantName} onChange={(value) => set('assistantName', value)} placeholder="Business Assistant" /><Select label="Conversation language" value={form.language} onChange={(value) => set('language', value)} options={[['english', 'English'], ['urdu', 'Urdu'], ['roman_urdu', 'Roman Urdu']]} /></div><Area label="Welcome message" value={form.welcomeMessage} onChange={(value) => set('welcomeMessage', value)} placeholder="Thank you for contacting us. How can we help you today?" /><Area rows={5} label="Additional assistant rules (optional)" value={form.systemPrompt} onChange={(value) => set('systemPrompt', value)} placeholder="For example: Keep replies warm and concise. Always offer a staff follow-up for treatment questions." /></StepIntro> }
+function ReviewStep({ form, set, businessId, readiness }: StepProps & { businessId: string | null; readiness: number }) { return <div className="space-y-7"><div className="rounded-2xl bg-[#174b3a] p-6 text-white"><div className="flex items-center justify-between"><div><p className="text-sm text-[#b9d0c6]">Profile readiness</p><p className="mt-1 text-4xl font-semibold">{readiness}%</p></div><CheckCircle2 size={36} className="text-[#b9dec9]" /></div><p className="mt-4 text-sm leading-6 text-[#c7ddd3]">{readiness === 100 ? 'Your business profile is ready for simulator testing.' : 'Complete the missing information before testing customer questions.'}</p></div><div className="grid gap-4 sm:grid-cols-2"><Summary label="Business" value={form.name} /><Summary label="Business type" value={industries.find(([value]) => value === form.industry)?.[1] || form.industry} /><Summary label="Assistant" value={form.assistantName} /><Summary label="Language" value={form.language.replace('_', ' ')} /></div><section className="rounded-2xl border border-[#dfe4e0] p-6"><div className="flex items-start gap-3"><KeyRound className="mt-1 text-[#174b3a]" /><div><h3 className="font-semibold">WhatsApp connection is optional for now</h3><p className="mt-1 text-sm leading-6 text-[#74807b]">You can test the assistant without Meta. Add these values only after Meta verification succeeds.</p></div></div><div className="mt-6 grid gap-5 sm:grid-cols-2"><Field label="Business WhatsApp number" value={form.whatsappPhoneNumber} onChange={(value) => set('whatsappPhoneNumber', value.replace(/\D/g, ''))} placeholder="923001234567" /><Field label="Phone number ID" value={form.whatsappPhoneNumberId} onChange={(value) => set('whatsappPhoneNumberId', value)} placeholder="From Meta WhatsApp setup" /><Field label="Business account ID" value={form.whatsappBusinessId} onChange={(value) => set('whatsappBusinessId', value)} placeholder="WhatsApp Business Account ID" /><Field type="password" label="Permanent access token" value={form.whatsappAccessToken} onChange={(value) => set('whatsappAccessToken', value)} placeholder={businessId ? 'Leave blank to keep existing token' : 'Meta access token'} /></div></section>{businessId && <button type="button" onClick={() => set('isBotPaused', !form.isBotPaused)} className={`inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold ${form.isBotPaused ? 'bg-[#e7eee9] text-[#174b3a]' : 'bg-[#f8e7e1] text-[#9b4b38]'}`}>{form.isBotPaused ? <Play size={16} /> : <Pause size={16} />}{form.isBotPaused ? 'Resume assistant after save' : 'Pause assistant after save'}</button>}</div> }
+
+type StepProps = { form: FormState; set: (key: keyof FormState, value: string | boolean) => void }
+function StepIntro({ icon, title, text, children }: { icon: ReactNode; title: string; text: string; children: ReactNode }) { return <div><div className="flex items-start gap-4"><span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#e3eee7] text-[#174b3a]">{icon}</span><div><h3 className="text-xl font-semibold">{title}</h3><p className="mt-1 max-w-2xl text-sm leading-6 text-[#74807b]">{text}</p></div></div><div className="mt-8 space-y-6">{children}</div></div> }
+function Field({ label, value, onChange, placeholder, required, type = 'text' }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; required?: boolean; type?: string }) { return <label className="block text-sm font-medium text-[#44504b]">{label}<input type={type} required={required} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="mt-2 w-full rounded-xl border border-[#d8ded9] px-4 py-3 outline-none transition focus:border-[#39705b] focus:ring-2 focus:ring-[#e1eee7]" /></label> }
+function Area({ label, value, onChange, placeholder, rows = 4 }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; rows?: number }) { return <label className="block text-sm font-medium text-[#44504b]">{label}<textarea rows={rows} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="mt-2 w-full resize-y rounded-xl border border-[#d8ded9] px-4 py-3 leading-6 outline-none transition focus:border-[#39705b] focus:ring-2 focus:ring-[#e1eee7]" /></label> }
+function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: readonly (readonly [string, string])[] }) { return <label className="block text-sm font-medium text-[#44504b]">{label}<select value={value} onChange={(event) => onChange(event.target.value)} className="mt-2 w-full rounded-xl border border-[#d8ded9] bg-white px-4 py-3 outline-none focus:border-[#39705b]">{options.map(([optionValue, label]) => <option key={optionValue} value={optionValue}>{label}</option>)}</select></label> }
+function Tip({ children }: { children: ReactNode }) { return <div className="flex gap-3 rounded-2xl bg-[#f0f5f1] px-5 py-4 text-sm leading-6 text-[#50625a]"><MessageSquareText className="mt-0.5 shrink-0 text-[#39705b]" size={18} />{children}</div> }
+function Summary({ label, value }: { label: string; value: string }) { return <div className="rounded-2xl bg-[#f6f7f4] p-5"><p className="text-xs font-semibold uppercase tracking-[.13em] text-[#8b9590]">{label}</p><p className="mt-2 font-semibold capitalize">{value || 'Not added'}</p></div> }
+
+const industries = [
+  ['aesthetic_clinic', 'Aesthetic clinic'], ['medical_clinic', 'Medical clinic'], ['restaurant', 'Restaurant or cafe'],
+  ['ecommerce', 'Ecommerce store'], ['shop', 'Retail shop'], ['salon', 'Salon or spa'], ['real_estate', 'Real estate'],
+  ['automotive', 'Automotive'], ['tutor', 'Education or tutor'], ['professional_services', 'Professional services'], ['other', 'Other / custom'],
+] as const
