@@ -36,6 +36,9 @@ export interface AIRequest {
 export interface AIResponse {
   content: string;
   tokensUsed: number;
+  inputTokens: number;
+  outputTokens: number;
+  estimatedCostUsd: number | null;
 }
 
 export interface ApiResponse<T = unknown> {

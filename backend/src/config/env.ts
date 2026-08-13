@@ -19,7 +19,7 @@ export const env = {
 
   // AI
   ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY!,
-  ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-20250514',
+  ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL || 'claude-haiku-4-5-20251001',
 
   // Auth
   JWT_SECRET: process.env.JWT_SECRET!,

@@ -2,17 +2,19 @@
 
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Bot, FlaskConical, RotateCcw, Send, Sparkles, UserRound } from 'lucide-react'
+import { Bot, CircleDollarSign, FlaskConical, RotateCcw, Send, ShieldCheck, Sparkles, UserRound } from 'lucide-react'
 import api from '@/lib/api'
 
 type Business = { id: string; name: string; assistantName: string }
 type Message = { id: string; role: 'user' | 'assistant'; content: string }
+type AiStatus = { mode: 'ai' | 'preview'; provider: string; model: string | null; inputUsdPerMillionTokens: number | null; outputUsdPerMillionTokens: number | null; currentApiCostUsd: number | null }
 
 export default function TestAssistantPage() {
   const [business, setBusiness] = useState<Business | null>(null)
   const [conversationId, setConversationId] = useState('')
   const [messages, setMessages] = useState<Message[]>([])
   const [message, setMessage] = useState('')
+  const [aiStatus, setAiStatus] = useState<AiStatus | null>(null)
   const [mode, setMode] = useState<'ai' | 'preview' | 'handoff' | ''>('')
   const [sending, setSending] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -21,7 +23,8 @@ export default function TestAssistantPage() {
 
   useEffect(() => {
     const load = async () => {
-      const businesses: any = await api.get('/businesses')
+      const [businesses, status]: any[] = await Promise.all([api.get('/businesses'), api.get('/simulator/status')])
+      setAiStatus(status.data)
       const selected = businesses.data?.[0] || null
       setBusiness(selected)
       if (!selected) return
@@ -74,6 +77,8 @@ export default function TestAssistantPage() {
         {conversationId && <button onClick={reset} className="inline-flex items-center justify-center gap-2 rounded-full border border-[#d4dad5] bg-white px-5 py-3 text-sm font-semibold"><RotateCcw size={16} />Reset test</button>}
       </div>
 
+      {aiStatus && <div className="mt-6 grid gap-3 sm:grid-cols-2"><div className="flex items-start gap-3 rounded-2xl border border-[#d9e5dd] bg-[#edf5f0] px-5 py-4"><ShieldCheck className="mt-0.5 shrink-0 text-[#2f7358]" size={19} /><div><p className="text-sm font-semibold">{aiStatus.provider}</p><p className="mt-1 text-xs leading-5 text-[#617069]">{aiStatus.mode === 'preview' ? 'Uses saved business facts with multilingual safety rules. No paid AI calls.' : `Live model: ${aiStatus.model}`}</p></div></div><div className="flex items-start gap-3 rounded-2xl border border-[#e5e0d6] bg-[#faf6ed] px-5 py-4"><CircleDollarSign className="mt-0.5 shrink-0 text-[#9a6b30]" size={19} /><div><p className="text-sm font-semibold">{aiStatus.mode === 'preview' ? '$0 API cost' : 'Usage-based API cost'}</p><p className="mt-1 text-xs leading-5 text-[#746a5d]">{aiStatus.mode === 'preview' ? 'You can complete Phase 4 testing for free.' : `$${aiStatus.inputUsdPerMillionTokens}/M input · $${aiStatus.outputUsdPerMillionTokens}/M output tokens`}</p></div></div></div>}
+
       <section className="mt-8 overflow-hidden rounded-[2rem] bg-white shadow-sm">
         <header className="flex items-center gap-3 border-b border-[#e7ebe8] px-5 py-4 sm:px-7"><span className="grid h-11 w-11 place-items-center rounded-full bg-[#e4efe8] text-[#174b3a]"><Bot size={19} /></span><div><p className="font-semibold">{business.assistantName || 'Business Assistant'}</p><p className="text-xs text-[#7d8883]">Testing {business.name}</p></div>{mode && <span className="ml-auto rounded-full bg-[#edf3ef] px-3 py-1 text-xs font-semibold capitalize text-[#35624f]">{mode === 'preview' ? 'Preview mode' : `${mode} mode`}</span>}</header>
         <div className="h-[480px] overflow-y-auto bg-[#f7f7f3] px-4 py-6 sm:px-7">
@@ -89,6 +94,6 @@ export default function TestAssistantPage() {
 }
 
 function EmptyState({ onTry }: { onTry: (message: string) => void }) {
-  const examples = ['What are your opening hours?', 'Where are you located?', 'I want to book a consultation']
+  const examples = ['What are your opening hours?', 'Aap kahan located hain?', 'Mujhe appointment chahiye']
   return <div className="mx-auto max-w-lg pt-20 text-center"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[#e2eee7] text-[#174b3a]"><FlaskConical /></span><h2 className="mt-5 text-xl font-semibold">Start a customer conversation</h2><p className="mt-2 text-sm leading-6 text-[#78827e]">Preview mode works without an AI key and only uses facts saved in Business Setup.</p><div className="mt-6 flex flex-wrap justify-center gap-2">{examples.map((example) => <button key={example} onClick={() => onTry(example)} className="rounded-full border border-[#d7ddd8] bg-white px-4 py-2 text-xs font-medium text-[#52605a]">{example}</button>)}</div></div>
 }

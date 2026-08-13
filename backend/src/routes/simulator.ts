@@ -5,13 +5,29 @@ import { prisma } from '../config/database.js';
 import { aiService } from '../services/ai.service.js';
 import { env } from '../config/env.js';
 import { AuthenticationError, NotFoundError, ValidationError } from '../utils/errors.js';
+import { getClaudeRates } from '../services/aiPricing.js';
+import { pausedResponse } from '../services/previewEngine.js';
 
 const router = Router();
 const SIMULATOR_PHONE = 'simulator-customer';
-const bookingKeywords = ['appointment', 'book', 'booking', 'consultation', 'schedule', 'order', 'buy', 'quote', 'reservation', 'viewing', 'interested'];
-const takeoverKeywords = ['human', 'person', 'agent', 'staff', 'call me', 'representative'];
-
 router.use(authMiddleware);
+
+router.get('/status', (_req: Request, res: Response) => {
+  const live = Boolean(env.ANTHROPIC_API_KEY);
+  const rates = getClaudeRates(env.ANTHROPIC_MODEL);
+  res.json({
+    success: true,
+    data: {
+      mode: live ? 'ai' : 'preview',
+      provider: live ? 'Anthropic' : 'Free preview engine',
+      model: live ? env.ANTHROPIC_MODEL : null,
+      inputUsdPerMillionTokens: rates?.input ?? null,
+      outputUsdPerMillionTokens: rates?.output ?? null,
+      currentApiCostUsd: live ? null : 0,
+    },
+    timestamp: new Date().toISOString(),
+  });
+});
 
 router.post(
   '/message',
@@ -46,9 +62,9 @@ router.post(
     const incoming = await prisma.message.create({
       data: { conversationId: conversation.id, role: 'user', content: text },
     });
-    const normalized = text.toLowerCase();
-    const bookingRequested = bookingKeywords.some((keyword) => normalized.includes(keyword));
-    const takeoverRequested = takeoverKeywords.some((keyword) => normalized.includes(keyword));
+    const preview = aiService.generatePreviewResult(business, text);
+    const bookingRequested = preview.intent === 'booking';
+    const takeoverRequested = preview.intent === 'handoff';
 
     if (bookingRequested) {
       await prisma.lead.upsert({
@@ -72,12 +88,10 @@ router.post(
 
     let reply: string;
     let mode: 'ai' | 'preview' | 'handoff';
-    const handedOff = takeoverRequested || business.isBotPaused || conversation.isHumanTakeover;
+    const handedOff = takeoverRequested || preview.safetyHandoff || business.isBotPaused || conversation.isHumanTakeover;
 
     if (handedOff) {
-      reply = business.isBotPaused
-        ? 'The assistant is paused. A staff member can continue this test from the Conversations inbox.'
-        : 'Of course. I have marked this conversation for a staff member to continue.';
+      reply = business.isBotPaused ? pausedResponse(business.language) : preview.content;
       mode = 'handoff';
     } else if (env.ANTHROPIC_API_KEY) {
       const prompt = await aiService.getDefaultPrompt(businessId);
@@ -93,7 +107,7 @@ router.post(
       reply = response.content;
       mode = 'ai';
     } else {
-      reply = aiService.generatePreviewResponse(business, text, bookingRequested);
+      reply = preview.content;
       mode = 'preview';
     }
 
@@ -117,6 +131,8 @@ router.post(
         mode,
         leadCreated: bookingRequested,
         handedOff,
+        intent: preview.intent,
+        estimatedCostUsd: mode === 'ai' ? undefined : 0,
       },
       timestamp: new Date().toISOString(),
     });

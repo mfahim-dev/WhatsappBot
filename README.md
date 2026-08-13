@@ -15,6 +15,8 @@ The local application foundation is working:
 - conversation inbox and human takeover
 - dashboard-based assistant simulator with persistent test conversations
 - safe preview responses when an Anthropic key is not configured
+- multilingual preview intent handling and clinic safety escalation
+- visible AI provider, model, and cost status in the simulator
 - lead, order, booking, quotation, reservation, and sales-intent capture
 - Meta WhatsApp Cloud API webhook and outbound text-message support
 - Redis/BullMQ background message processing
@@ -141,6 +143,7 @@ A successful health response is:
 ```bash
 cd backend
 npm run type-check
+npm test
 npm run build
 
 cd ../frontend
@@ -153,7 +156,11 @@ npm run build
 
 After creating a business, open <http://localhost:3000/dashboard/test-assistant>. The simulator saves messages to the real Conversations inbox and creates a test lead when it detects booking or sales intent. Use **Reset test** to remove the simulator conversation and its test lead.
 
-Without `ANTHROPIC_API_KEY`, responses are clearly labeled **Preview mode** and use deterministic matching against saved hours, address, booking instructions, and knowledge-base facts. When the key is configured, the same page switches to live AI mode automatically.
+Without `ANTHROPIC_API_KEY`, responses are clearly labeled **Preview mode** and use deterministic matching against saved hours, address, booking instructions, and knowledge-base facts. This mode makes no external AI calls and reports `$0 API cost`. It supports English, Urdu, and Roman Urdu intent detection, refuses clinic diagnosis or treatment-suitability requests, and escalates urgent symptoms.
+
+When a separately billed Anthropic Console API key is configured, the same page switches to live AI mode automatically. Claude.ai Free/Pro accounts and Anthropic API billing are separate; do not paste Claude website session credentials into this project.
+
+The default future live model is `claude-haiku-4-5-20251001` to keep pilot reply costs lower. Current provider, model, and token-price information is visible above the simulator chat.
 
 ## Guided business onboarding
 
