@@ -12,6 +12,8 @@ The local application foundation is working:
 - configurable business and assistant profiles
 - English, Urdu, and Roman Urdu response modes
 - conversation inbox and human takeover
+- dashboard-based assistant simulator with persistent test conversations
+- safe preview responses when an Anthropic key is not configured
 - lead, order, booking, quotation, reservation, and sales-intent capture
 - Meta WhatsApp Cloud API webhook and outbound text-message support
 - Redis/BullMQ background message processing
@@ -19,7 +21,7 @@ The local application foundation is working:
 - monthly message limits and a managed-pilot plan view
 - encrypted WhatsApp access tokens at rest
 
-Neon, Upstash, the backend health endpoint, and the frontend have been verified. Live AI and WhatsApp messaging still require Anthropic and Meta credentials. A dashboard-based assistant simulator is the next development phase so the full flow can be tested without waiting for Meta verification.
+Neon, Upstash, the backend health endpoint, and the frontend have been verified. The dashboard simulator can test saved business facts, lead capture, and human handoff without Meta verification. Live AI and WhatsApp messaging still require Anthropic and Meta credentials.
 
 ## Architecture
 
@@ -142,8 +144,15 @@ npm run build
 
 cd ../frontend
 npm run type-check
+npm run lint
 npm run build
 ```
+
+## Test Assistant simulator
+
+After creating a business, open <http://localhost:3000/dashboard/test-assistant>. The simulator saves messages to the real Conversations inbox and creates a test lead when it detects booking or sales intent. Use **Reset test** to remove the simulator conversation and its test lead.
+
+Without `ANTHROPIC_API_KEY`, responses are clearly labeled **Preview mode** and use deterministic matching against saved hours, address, booking instructions, and knowledge-base facts. When the key is configured, the same page switches to live AI mode automatically.
 
 ## Meta WhatsApp connection
 

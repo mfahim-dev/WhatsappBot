@@ -7,6 +7,38 @@ import { TOKEN_LIMITS, TIMEOUTS } from '../config/constants.js';
 import { env } from '../config/env.js';
 
 export class AIService {
+  generatePreviewResponse(
+    business: {
+      name: string;
+      address: string | null;
+      openingHours: string | null;
+      bookingInstructions: string | null;
+      knowledgeBase: string;
+    },
+    userMessage: string,
+    bookingRequested = false
+  ): string {
+    const query = userMessage.toLowerCase();
+    if (bookingRequested) {
+      return business.bookingInstructions
+        ? `Thanks for your interest. ${business.bookingInstructions}`
+        : 'Thanks for your interest. Please share your name and preferred time so our staff can follow up.';
+    }
+    if (/(hour|open|close|timing|time)/.test(query) && business.openingHours) {
+      return business.openingHours;
+    }
+    if (/(where|address|location|located)/.test(query) && business.address) {
+      return `${business.name} is located at ${business.address}.`;
+    }
+
+    const keywords = query.split(/\W+/).filter((word) => word.length > 3);
+    const facts = business.knowledgeBase.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+    const matchingFact = facts.find((fact) => keywords.some((word) => fact.toLowerCase().includes(word)));
+    if (matchingFact) return matchingFact;
+
+    return "I don't have that information in the saved business profile yet. Please add it in Business Setup or ask for a staff member.";
+  }
+
   async generateResponse(request: AIRequest): Promise<AIResponse> {
     try {
       const messages = request.conversationHistory.map((msg) => ({

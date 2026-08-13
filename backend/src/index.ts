@@ -6,6 +6,7 @@ import businessRoutes from './routes/business.js';
 import conversationRoutes from './routes/conversations.js';
 import whatsappRoutes from './routes/whatsapp.js';
 import billingRoutes from './routes/billing.js';
+import simulatorRoutes from './routes/simulator.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { startMessageProcessor } from './workers/messageProcessor.js';
 import { prisma } from './config/database.js';
@@ -31,6 +32,7 @@ app.use('/api/businesses', businessRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
 app.use('/api/billing', billingRoutes);
+app.use('/api/simulator', simulatorRoutes);
 app.use(errorHandler);
 
 async function start() {

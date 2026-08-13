@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, Bot, CalendarCheck, MessageCircle, PauseCircle, Settings2 } from 'lucide-react'
+import { ArrowRight, Bot, CalendarCheck, FlaskConical, MessageCircle, PauseCircle, Settings2 } from 'lucide-react'
 import api from '@/lib/api'
 
 type Business = {
@@ -53,7 +53,7 @@ export default function DashboardPage() {
             <Checklist done={Boolean(business.whatsappPhoneNumber)} title="WhatsApp Cloud API connected" />
             <Checklist done={business._count.conversations > 0} title="First test conversation completed" />
           </div>
-          <Link href={`/dashboard/bot-config?id=${business.id}`} className="mt-7 inline-flex items-center gap-2 text-sm font-semibold text-white">Continue setup <ArrowRight size={16} /></Link>
+          <div className="mt-7 flex flex-wrap gap-5"><Link href="/dashboard/test-assistant" className="inline-flex items-center gap-2 text-sm font-semibold text-white"><FlaskConical size={16} />Test assistant</Link><Link href={`/dashboard/bot-config?id=${business.id}`} className="inline-flex items-center gap-2 text-sm font-semibold text-white">Continue setup <ArrowRight size={16} /></Link></div>
         </section>
         <section className="rounded-[1.7rem] bg-white p-7 shadow-sm">
           <p className="text-sm text-[#73807a]">Monthly usage</p><p className="mt-3 text-3xl font-semibold">{business.messagesUsedThisMonth}<span className="text-base font-normal text-[#89928e]"> / {business.monthlyMessageLimit}</span></p>

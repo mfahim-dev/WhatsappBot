@@ -3,12 +3,13 @@
 import Link from 'next/link'
 import { useEffect } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { Bot, CreditCard, LayoutDashboard, LogOut, MessagesSquare, Sparkles } from 'lucide-react'
+import { Bot, CreditCard, FlaskConical, LayoutDashboard, LogOut, MessagesSquare, Sparkles } from 'lucide-react'
 import { getToken, removeToken } from '@/lib/auth'
 
 const links = [
   ['/dashboard', 'Overview', LayoutDashboard],
   ['/dashboard/bot-config', 'Business setup', Bot],
+  ['/dashboard/test-assistant', 'Test assistant', FlaskConical],
   ['/dashboard/conversations', 'Conversations', MessagesSquare],
   ['/dashboard/billing', 'Plan & usage', CreditCard],
 ] as const
