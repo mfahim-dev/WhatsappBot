@@ -3,6 +3,7 @@ import { asyncHandler } from '../middleware/errorHandler.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { businessService } from '../services/business.service.js';
 import { ApiResponse } from '../types/index.js';
+import { AuthenticationError } from '../utils/errors.js';
 
 const router = Router();
 
@@ -13,30 +14,13 @@ router.use(authMiddleware);
 router.post(
   '/',
   asyncHandler(async (req: Request, res: Response) => {
-    if (!req.user) throw new Error('Unauthorized');
+    if (!req.user) throw new AuthenticationError();
 
-    const {
-      name,
-      industry,
-      whatsappPhoneNumber,
-      whatsappBusinessId,
-      whatsappAccessToken,
-      description,
-    } = req.body;
-
-    const business = await businessService.createBusiness(
-      req.user.userId,
-      name,
-      industry,
-      whatsappPhoneNumber,
-      whatsappBusinessId,
-      whatsappAccessToken,
-      description
-    );
+    const business = await businessService.createBusiness(req.user.userId, req.body);
 
     const response: ApiResponse = {
       success: true,
-      data: business,
+      data: businessService.toPublicBusiness(business),
       timestamp: new Date().toISOString(),
     };
 
@@ -48,7 +32,7 @@ router.post(
 router.get(
   '/',
   asyncHandler(async (req: Request, res: Response) => {
-    if (!req.user) throw new Error('Unauthorized');
+    if (!req.user) throw new AuthenticationError();
 
     const businesses = await businessService.getBusinessesByUserId(
       req.user.userId
@@ -68,7 +52,7 @@ router.get(
 router.get(
   '/:businessId',
   asyncHandler(async (req: Request, res: Response) => {
-    if (!req.user) throw new Error('Unauthorized');
+    if (!req.user) throw new AuthenticationError();
 
     const business = await businessService.getBusinessById(
       req.params.businessId,
@@ -77,7 +61,7 @@ router.get(
 
     const response: ApiResponse = {
       success: true,
-      data: business,
+      data: businessService.toPublicBusiness(business),
       timestamp: new Date().toISOString(),
     };
 
@@ -89,7 +73,7 @@ router.get(
 router.patch(
   '/:businessId',
   asyncHandler(async (req: Request, res: Response) => {
-    if (!req.user) throw new Error('Unauthorized');
+    if (!req.user) throw new AuthenticationError();
 
     const business = await businessService.updateBusiness(
       req.params.businessId,
@@ -99,7 +83,7 @@ router.patch(
 
     const response: ApiResponse = {
       success: true,
-      data: business,
+      data: businessService.toPublicBusiness(business),
       timestamp: new Date().toISOString(),
     };
 

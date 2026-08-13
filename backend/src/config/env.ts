@@ -14,9 +14,12 @@ export const env = {
   // WhatsApp
   WHATSAPP_BUSINESS_ACCOUNT_ID: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID!,
   WHATSAPP_WEBHOOK_VERIFY_TOKEN: process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN!,
+  META_APP_SECRET: process.env.META_APP_SECRET || '',
+  WHATSAPP_GRAPH_VERSION: process.env.WHATSAPP_GRAPH_VERSION || 'v23.0',
 
   // AI
   ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY!,
+  ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-20250514',
 
   // Auth
   JWT_SECRET: process.env.JWT_SECRET!,
@@ -25,16 +28,13 @@ export const env = {
   // Stripe
   STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY!,
   STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET!,
+  FRONTEND_URL: process.env.FRONTEND_URL || 'http://localhost:3000',
 };
 
 // Validate on startup
 const required = [
   'DATABASE_URL',
-  'WHATSAPP_WEBHOOK_VERIFY_TOKEN',
-  'ANTHROPIC_API_KEY',
   'JWT_SECRET',
-  'STRIPE_SECRET_KEY',
-  'STRIPE_WEBHOOK_SECRET',
 ];
 
 const missing = required.filter((key) => !process.env[key]);

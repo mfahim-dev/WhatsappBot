@@ -1,25 +1,36 @@
 import { prisma } from '../config/database.js';
 import { validateBusinessName, validateWhatsAppPhoneNumber } from '../utils/validators.js';
-import { NotFoundError, ConflictError, InternalServerError } from '../utils/errors.js';
-import { logger } from '../utils/logger.js';
+import { NotFoundError, ConflictError, AuthorizationError } from '../utils/errors.js';
+import { encryptSecret } from '../utils/secrets.js';
 
 export class BusinessService {
   async createBusiness(
     userId: string,
-    name: string,
-    industry: string,
-    whatsappPhoneNumber: string,
-    whatsappBusinessId: string,
-    whatsappAccessToken: string,
-    description?: string
+    input: {
+      name: string;
+      industry?: string;
+      description?: string;
+      address?: string;
+      openingHours?: string;
+      bookingInstructions?: string;
+      emergencyContact?: string;
+      whatsappPhoneNumber?: string;
+      whatsappPhoneNumberId?: string;
+      whatsappBusinessId?: string;
+      whatsappAccessToken?: string;
+      knowledgeBase?: string;
+      assistantName?: string;
+      welcomeMessage?: string;
+      language?: string;
+    }
   ) {
-    validateBusinessName(name);
-    validateWhatsAppPhoneNumber(whatsappPhoneNumber);
+    validateBusinessName(input.name);
+    if (input.whatsappPhoneNumber) validateWhatsAppPhoneNumber(input.whatsappPhoneNumber);
 
     // Check if phone number already registered
-    const existingBusiness = await prisma.business.findUnique({
-      where: { whatsappPhoneNumber },
-    });
+    const existingBusiness = input.whatsappPhoneNumber
+      ? await prisma.business.findUnique({ where: { whatsappPhoneNumber: input.whatsappPhoneNumber } })
+      : null;
 
     if (existingBusiness) {
       throw new ConflictError('WhatsApp number already registered');
@@ -28,14 +39,21 @@ export class BusinessService {
     const business = await prisma.business.create({
       data: {
         userId,
-        name,
-        industry,
-        description,
-        whatsappPhoneNumber,
-        whatsappBusinessId,
-        whatsappAccessToken,
-        systemPrompt: '', // Will be set to default on first use
-        language: 'urdu',
+        name: input.name,
+        description: input.description,
+        address: input.address,
+        openingHours: input.openingHours,
+        bookingInstructions: input.bookingInstructions,
+        emergencyContact: input.emergencyContact,
+        whatsappPhoneNumber: input.whatsappPhoneNumber || null,
+        whatsappPhoneNumberId: input.whatsappPhoneNumberId || null,
+        whatsappBusinessId: input.whatsappBusinessId || null,
+        whatsappAccessToken: input.whatsappAccessToken ? encryptSecret(input.whatsappAccessToken) : null,
+        knowledgeBase: input.knowledgeBase || '',
+        assistantName: input.assistantName || 'Business Assistant',
+        welcomeMessage: input.welcomeMessage || 'Thank you for contacting us. How can we help you today?',
+        industry: input.industry || 'other',
+        language: input.language || 'english',
       },
     });
 
@@ -53,7 +71,7 @@ export class BusinessService {
 
     // Verify ownership if userId provided
     if (userId && business.userId !== userId) {
-      throw new Error('Unauthorized');
+      throw new AuthorizationError();
     }
 
     return business;
@@ -72,6 +90,11 @@ export class BusinessService {
         messagesUsedThisMonth: true,
         monthlyMessageLimit: true,
         createdAt: true,
+        address: true,
+        openingHours: true,
+        assistantName: true,
+        isBotPaused: true,
+        _count: { select: { conversations: true, leads: true } },
       },
     });
 
@@ -83,10 +106,23 @@ export class BusinessService {
     userId: string,
     updates: {
       name?: string;
+      industry?: string;
       description?: string;
       systemPrompt?: string;
       language?: string;
       isActive?: boolean;
+      address?: string;
+      openingHours?: string;
+      bookingInstructions?: string;
+      emergencyContact?: string;
+      knowledgeBase?: string;
+      assistantName?: string;
+      welcomeMessage?: string;
+      isBotPaused?: boolean;
+      whatsappPhoneNumber?: string;
+      whatsappPhoneNumberId?: string;
+      whatsappBusinessId?: string;
+      whatsappAccessToken?: string;
     }
   ) {
     const business = await this.getBusinessById(businessId, userId);
@@ -94,10 +130,33 @@ export class BusinessService {
     if (updates.name) {
       validateBusinessName(updates.name);
     }
+    if (updates.whatsappPhoneNumber) {
+      validateWhatsAppPhoneNumber(updates.whatsappPhoneNumber);
+    }
 
+    const allowedUpdates = {
+      name: updates.name,
+      industry: updates.industry,
+      description: updates.description,
+      systemPrompt: updates.systemPrompt,
+      language: updates.language,
+      isActive: updates.isActive,
+      address: updates.address,
+      openingHours: updates.openingHours,
+      bookingInstructions: updates.bookingInstructions,
+      emergencyContact: updates.emergencyContact,
+      knowledgeBase: updates.knowledgeBase,
+      assistantName: updates.assistantName,
+      welcomeMessage: updates.welcomeMessage,
+      isBotPaused: updates.isBotPaused,
+      whatsappPhoneNumber: updates.whatsappPhoneNumber || undefined,
+      whatsappPhoneNumberId: updates.whatsappPhoneNumberId || undefined,
+      whatsappBusinessId: updates.whatsappBusinessId || undefined,
+      whatsappAccessToken: updates.whatsappAccessToken ? encryptSecret(updates.whatsappAccessToken) : undefined,
+    };
     const updated = await prisma.business.update({
       where: { id: businessId },
-      data: updates,
+      data: allowedUpdates,
     });
 
     return updated;
@@ -136,6 +195,11 @@ export class BusinessService {
         },
       },
     });
+  }
+
+  toPublicBusiness<T extends Record<string, any>>(business: T) {
+    const { whatsappAccessToken: _token, ...safeBusiness } = business;
+    return safeBusiness;
   }
 }
 

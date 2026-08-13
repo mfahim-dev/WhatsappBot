@@ -1,113 +1,167 @@
-# WhatsApp AI Business Assistant
+# Customizable WhatsApp Assistant
 
-A self-serve SaaS platform that lets small businesses connect their WhatsApp number and deploy an AI assistant to answer customer questions, take orders, and book appointments without needing a full support team.
+A multi-business SaaS foundation for AI-powered WhatsApp customer assistants. A business owner chooses an industry template, supplies approved business information and workflow instructions, captures leads or booking intent, and can take over a conversation at any time.
 
-## Project Vision
+The first pilot market is aesthetic clinics, while the product remains configurable for restaurants, ecommerce, retail, salons, medical clinics, real estate, automotive, education, professional services, and custom businesses.
 
-This product helps small businesses in Pakistan and beyond automate repetitive WhatsApp conversations such as:
-- business hours and location
-- pricing and availability
-- product or service questions
-- appointment requests
-- handoff to a human when needed
+## Current status
 
-The MVP focuses on a simple, reliable experience that can be tested with real businesses quickly.
+The local application foundation is working:
 
-## Core Product Flow
+- business-owner signup and login
+- configurable business and assistant profiles
+- English, Urdu, and Roman Urdu response modes
+- conversation inbox and human takeover
+- lead, order, booking, quotation, reservation, and sales-intent capture
+- Meta WhatsApp Cloud API webhook and outbound text-message support
+- Redis/BullMQ background message processing
+- AI responses grounded in business-approved information
+- monthly message limits and a managed-pilot plan view
+- encrypted WhatsApp access tokens at rest
 
-1. A business signs up
-2. They complete a short onboarding wizard
-3. They connect their WhatsApp number
-4. The AI assistant starts responding to customer messages
-5. The owner can monitor conversations and take over manually when needed
+Neon, Upstash, the backend health endpoint, and the frontend have been verified. Live AI and WhatsApp messaging still require Anthropic and Meta credentials. A dashboard-based assistant simulator is the next development phase so the full flow can be tested without waiting for Meta verification.
 
-## Tech Stack
+## Architecture
 
-- Frontend: Next.js (App Router), Tailwind CSS
-- Backend: Express + TypeScript
-- Database: PostgreSQL + Prisma
-- Cache/Queue: Redis + BullMQ
-- AI: Claude API
-- Messaging: Meta WhatsApp Business Cloud API
-- Billing: Stripe
-- Auth: JWT + bcrypt
-- Validation: Zod
-
-## Project Structure
-
-- backend/: Express API and business logic
-- frontend/: Next.js dashboard and landing pages
-- shared/: shared types
-- prisma/: database schema and Prisma configuration
-
-## Current Development Focus
-
-The MVP includes:
-- authentication
-- onboarding flow
-- WhatsApp webhook handling
-- basic AI replies
-- conversation dashboard
-- human handoff
-- billing and usage limits
-
-## Local Development
-
-### Prerequisites
-- Node.js 18+
-- Docker and Docker Compose
-- npm
-
-### Setup
-
-```bash
-# Start supporting services
-docker-compose up -d
-
-# Install dependencies
-cd backend && npm install
-cd ../frontend && npm install
-
-# Copy environment files
-cp .env.example backend/.env.local
-cp frontend/.env.example frontend/.env.local
-
-# Run the app
-# Terminal 1
-cd backend && npm run dev
-
-# Terminal 2
-cd frontend && npm run dev
+```text
+Browser
+  -> Next.js frontend (port 3000)
+  -> Express API (port 3001)
+       -> Neon PostgreSQL via Prisma
+       -> Upstash Redis via BullMQ
+       -> Anthropic Messages API
+       -> Meta WhatsApp Cloud API
 ```
 
-### Default URLs
-- Frontend: http://localhost:3000
-- Backend API: http://localhost:3001
+## Project structure
 
-## Roadmap
+```text
+backend/   Express API, Prisma models, workers, and integrations
+frontend/  Next.js landing page and business dashboard
+shared/    Shared TypeScript types
+```
 
-### Phase 1 - Foundation
-- project setup
-- auth
-- basic backend API
-- WhatsApp webhook receiver
-- AI reply flow
+## Prerequisites
 
-### Phase 2 - Onboarding and Knowledge Base
-- business setup wizard
-- knowledge base input
-- working hours and multi-language support
+- Node.js 24 LTS
+- npm 11 or newer
+- a free Neon PostgreSQL database
+- a free Upstash Redis database
 
-### Phase 3 - Dashboard and Handoff
-- conversation feed
-- human takeover flow
-- basic analytics
+The project is pinned to Node 24 in `.nvmrc`. If `nvm` is installed, run `nvm use` from the repository root. Docker is not required. The included `docker-compose.yml` is only an optional alternative for computers that support Docker Desktop.
 
-### Phase 4 - Billing and Pilot
-- Stripe integration
-- free trial and paid plan limits
-- test with real beta users
+## Initial setup
 
-## Notes
+### 1. Install dependencies
 
-This repo is being built as a fresh foundation for the product plan above. The goal is to ship a simple but real MVP before expanding into more advanced features.
+```bash
+cd backend
+npm ci
+
+cd ../frontend
+npm ci
+```
+
+### 2. Configure the backend
+
+```bash
+cd ../backend
+cp .env.example .env.local
+openssl rand -hex 32
+```
+
+Edit `backend/.env.local` and configure at least:
+
+```env
+DATABASE_URL="postgresql://...neon.tech/neondb?sslmode=require"
+REDIS_URL="rediss://default:YOUR_UPSTASH_PASSWORD@YOUR_ENDPOINT.upstash.io:6379"
+JWT_SECRET="PASTE_THE_RANDOM_VALUE_HERE"
+FRONTEND_URL="http://localhost:3000"
+```
+
+Copy the complete Upstash TCP connection URL using the console's copy button. Do not copy masked asterisks, the REST URL, or the REST token. Never commit `.env.local` or paste credentials into issues, documentation, or chat.
+
+Anthropic, Meta, and billing variables may remain empty until those integrations are tested.
+
+### 3. Configure the frontend
+
+```bash
+cd ../frontend
+cp .env.example .env.local
+```
+
+The development value is:
+
+```env
+NEXT_PUBLIC_API_URL=http://localhost:3001/api
+```
+
+### 4. Prepare the database
+
+```bash
+cd ../backend
+npm run db:generate
+npm run db:push
+```
+
+`db:push`, `db:migrate`, and `db:studio` load `backend/.env.local` automatically.
+
+### 5. Start the application
+
+Backend terminal:
+
+```bash
+cd backend
+npm run dev
+```
+
+Frontend terminal:
+
+```bash
+cd frontend
+npm run dev
+```
+
+Open:
+
+- frontend: <http://localhost:3000>
+- backend health check: <http://localhost:3001/health>
+
+A successful health response is:
+
+```json
+{"status":"ok","service":"whatsapp-assistant-api"}
+```
+
+## Verification commands
+
+```bash
+cd backend
+npm run type-check
+npm run build
+
+cd ../frontend
+npm run type-check
+npm run build
+```
+
+## Meta WhatsApp connection
+
+Meta requires a publicly reachable HTTPS backend; `localhost` cannot receive Meta webhooks. After deployment, configure:
+
+```text
+Webhook URL: https://YOUR_API_DOMAIN/api/whatsapp/webhook
+Verification token: the value of WHATSAPP_WEBHOOK_VERIFY_TOKEN
+```
+
+Business Setup stores each business's WhatsApp number, Meta phone-number ID, WhatsApp Business Account ID, and access token. Configure `META_APP_SECRET` before production; unsigned webhook payloads are accepted only during development.
+
+## Pilot success criteria
+
+1. A customer asks about an approved service, price, policy, location, or business hour.
+2. The assistant answers only from saved business information.
+3. A booking, quotation, reservation, viewing, order, or consultation request creates a lead.
+4. A request for a person enables human takeover.
+5. Staff can reply from the inbox and later resume the assistant.
+
+Billing remains managed for the first pilot businesses. Use invoices and bank or Raast transfers until the offer and retention are validated, then add automated SaaS subscriptions and Meta Embedded Signup.

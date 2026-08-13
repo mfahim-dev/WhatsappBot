@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
+import jwt, { SignOptions } from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { AuthenticationError } from '../utils/errors.js';
 import { AuthPayload } from '../types/index.js';
@@ -30,6 +30,6 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction) 
 
 export function generateToken(payload: AuthPayload): string {
   return jwt.sign(payload, env.JWT_SECRET, {
-    expiresIn: env.JWT_EXPIRES_IN,
+    expiresIn: env.JWT_EXPIRES_IN as SignOptions['expiresIn'],
   });
 }

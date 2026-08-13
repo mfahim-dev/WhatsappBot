@@ -27,7 +27,7 @@ export default function SignupPage() {
       fields={[
         { name: 'fullName', label: 'Full Name', type: 'text', placeholder: 'Full Name', required: true },
         { name: 'email', label: 'Email', type: 'email', placeholder: 'Email', required: true },
-        { name: 'password', label: 'Password', type: 'password', placeholder: 'Password (min 8 chars)', required: true },
+        { name: 'password', label: 'Password', type: 'password', placeholder: '8+ chars, uppercase and number', required: true },
         { name: 'phone', label: 'Phone', type: 'tel', placeholder: 'Phone (Optional)', required: false },
       ]}
       footer={

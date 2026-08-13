@@ -24,7 +24,9 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       // Clear auth and redirect to login
       Cookies.remove('token')
-      window.location.href = '/login'
+      // Axios interceptors run outside React, so the Next.js router is unavailable here.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign('/login')
     }
     throw error.response?.data || error
   }

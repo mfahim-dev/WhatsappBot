@@ -8,6 +8,7 @@ export interface AuthPayload {
 
 export interface WhatsAppMessage {
   from: string;
+  customerName?: string;
   text?: string;
   mediaUrl?: string;
   mediaType?: string;
@@ -29,6 +30,7 @@ export interface AIRequest {
   }>;
   businessSystemPrompt: string;
   userMessage: string;
+  language?: string;
 }
 
 export interface AIResponse {

@@ -50,10 +50,18 @@ export async function startMessageProcessor() {
               businessId,
               userId: business.userId,
               customerPhoneNumber: message.from,
-              customerName: undefined, // WhatsApp doesn't send name in webhook
+              customerName: message.customerName,
             },
           });
         }
+
+        await prisma.conversation.update({
+          where: { id: conversation.id },
+          data: {
+            lastMessageAt: new Date(),
+            customerName: message.customerName || conversation.customerName,
+          },
+        });
 
         // 3. Save incoming message
         const incomingMsg = await prisma.message.create({
@@ -67,20 +75,62 @@ export async function startMessageProcessor() {
 
         // 4. Get conversation history (last 10 messages for context)
         const history = await prisma.message.findMany({
-          where: { conversationId: conversation.id },
-          orderBy: { createdAt: 'asc' },
+          where: { conversationId: conversation.id, id: { not: incomingMsg.id } },
+          orderBy: { createdAt: 'desc' },
           take: 10,
         });
+
+        const business = await prisma.business.findUnique({ where: { id: businessId } });
+        if (!business) throw new Error(`Business ${businessId} not found`);
+
+        const normalizedMessage = (message.text || '').toLowerCase();
+        const takeoverRequested = ['human', 'person', 'agent', 'staff', 'call me', 'representative']
+          .some((keyword) => normalizedMessage.includes(keyword));
+        const appointmentRequested = ['appointment', 'book', 'booking', 'consultation', 'schedule', 'order', 'buy', 'quote', 'reservation', 'viewing', 'interested']
+          .some((keyword) => normalizedMessage.includes(keyword));
+
+        if (takeoverRequested || business.isBotPaused || conversation.isHumanTakeover) {
+          await prisma.conversation.update({
+            where: { id: conversation.id },
+            data: { isHumanTakeover: true },
+          });
+          return { conversationId: conversation.id, handedOff: true };
+        }
+
+        if (appointmentRequested) {
+          await prisma.$transaction([
+            prisma.conversation.update({
+              where: { id: conversation.id },
+              data: { appointmentRequested: true, leadStatus: 'new' },
+            }),
+            prisma.lead.upsert({
+              where: { conversationId: conversation.id },
+              update: {
+                customerName: message.customerName,
+                notes: message.text,
+                status: 'new',
+              },
+              create: {
+                businessId,
+                conversationId: conversation.id,
+                customerName: message.customerName,
+                customerPhone: message.from,
+                notes: message.text,
+              },
+            }),
+          ]);
+        }
 
         // 5. Generate AI response
         const systemPrompt = await aiService.getDefaultPrompt(businessId);
         const aiResponse = await aiService.generateResponse({
-          conversationHistory: history.map((m) => ({
+          conversationHistory: history.reverse().map((m: { role: string; content: string }) => ({
             role: m.role as 'user' | 'assistant',
             content: m.content,
           })),
           businessSystemPrompt: systemPrompt,
           userMessage: message.text || 'Customer sent a media message',
+          language: business.language,
         });
 
         // 6. Save AI response to DB

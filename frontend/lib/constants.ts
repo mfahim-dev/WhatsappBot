@@ -22,5 +22,5 @@ export const API_ENDPOINTS = {
 
 export const APP_CONFIG = {
   supportedLanguages: ['urdu', 'roman_urdu', 'english'],
-  supportedIndustries: ['clinic', 'restaurant', 'salon', 'tutor', 'shop'],
+  supportedIndustries: ['aesthetic_clinic', 'medical_clinic', 'restaurant', 'salon', 'ecommerce', 'shop', 'real_estate', 'automotive', 'tutor', 'professional_services', 'other'],
 }

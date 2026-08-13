@@ -1,11 +1,10 @@
-import Anthropic from '@anthropic-ai/sdk';
+import axios from 'axios';
 import { prisma } from '../config/database.js';
 import { AIRequest, AIResponse } from '../types/index.js';
 import { InternalServerError, NotFoundError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { TOKEN_LIMITS, TIMEOUTS } from '../config/constants.js';
-
-const anthropic = new Anthropic();
+import { env } from '../config/env.js';
 
 export class AIService {
   async generateResponse(request: AIRequest): Promise<AIResponse> {
@@ -21,24 +20,30 @@ export class AIService {
         content: request.userMessage,
       });
 
-      const response = await anthropic.messages.create(
+      const response = await axios.post(
+        'https://api.anthropic.com/v1/messages',
         {
-          model: 'claude-3-5-sonnet-20241022',
+          model: env.ANTHROPIC_MODEL,
           max_tokens: 500,
           system: request.businessSystemPrompt,
           messages,
         },
         {
+          headers: {
+            'x-api-key': env.ANTHROPIC_API_KEY,
+            'anthropic-version': '2023-06-01',
+            'content-type': 'application/json',
+          },
           timeout: TIMEOUTS.CLAUDE_REQUEST,
         }
       );
 
       const content =
-        response.content[0].type === 'text' ? response.content[0].text : '';
+        response.data.content?.[0]?.type === 'text' ? response.data.content[0].text : '';
 
       return {
         content: this.sanitizeResponse(content),
-        tokensUsed: response.usage.input_tokens + response.usage.output_tokens,
+        tokensUsed: response.data.usage.input_tokens + response.data.usage.output_tokens,
       };
     } catch (error) {
       logger.error('Claude API error:', error);
@@ -64,11 +69,13 @@ export class AIService {
     }
 
     // Use business custom prompt or fall back to default
-    if (business.systemPrompt) {
-      return business.systemPrompt;
-    }
+    const basePrompt = this.getDefaultSystemPrompt(business.industry, business.language);
+    const customInstructions = business.systemPrompt
+      ? `\n\nBusiness-specific instructions:\n${business.systemPrompt}`
+      : '';
+    const businessKnowledge = `\n\nVerified business information:\nBusiness: ${business.name}\nBusiness type: ${business.industry}\nDescription: ${business.description || 'Not supplied'}\nAddress: ${business.address || 'Not supplied'}\nOpening hours: ${business.openingHours || 'Not supplied'}\nLead, order, or booking instructions: ${business.bookingInstructions || 'Ask for the customer details needed for staff to follow up.'}\nEscalation contact: ${business.emergencyContact || 'Not supplied'}\nKnowledge base:\n${business.knowledgeBase || 'No additional information supplied.'}`;
 
-    return this.getDefaultSystemPrompt(business.industry, business.language);
+    return `${basePrompt}${customInstructions}${businessKnowledge}`;
   }
 
   private getDefaultSystemPrompt(industry: string, language: string): string {
@@ -80,13 +87,15 @@ export class AIService {
           : 'Always respond in English.';
 
     const industryGuides: Record<string, string> = {
-      clinic: `You are a professional medical receptionist for a clinic. Help patients with:
+      medical_clinic: `You are a careful receptionist for a medical clinic. Help patients with:
 - Appointment scheduling
-- General medical questions (with disclaimer to consult doctor)
+- Clinic-approved service information
 - Clinic hours and location
 - Insurance and payment queries
 
-Be polite, professional, and direct.`,
+Never diagnose, prescribe, promise results, assess suitability, or invent medical claims. Direct urgent symptoms to a qualified medical professional or local emergency service.`,
+
+      aesthetic_clinic: `You are a careful receptionist for an aesthetic clinic. Answer only clinic-approved questions about hours, location, services, pricing, and consultations. Capture consultation requests and offer a human handoff. Never diagnose, prescribe, promise results, assess suitability, or invent contraindications, recovery times, or medical claims.`,
 
       restaurant: `You are a friendly restaurant assistant. Help customers with:
 - Menu information
@@ -123,9 +132,19 @@ Be encouraging and approachable.`,
 - Return policies
 
 Be helpful and customer-focused.`,
+
+      ecommerce: `You are a helpful ecommerce sales assistant. Help customers with products, approved prices, availability, ordering, delivery, returns, and order-related questions. Never invent stock, discounts, delivery promises, or policies.`,
+
+      real_estate: `You are a professional real-estate enquiry assistant. Help with approved property information, viewing requests, location details, and lead qualification. Never invent availability, legal details, pricing, or investment returns.`,
+
+      automotive: `You are a helpful automotive business assistant. Help with approved vehicle or service information, prices, availability, booking requests, and customer follow-up. Never invent specifications, stock, warranties, or safety claims.`,
+
+      professional_services: `You are a professional enquiry assistant. Explain approved services, pricing, availability, and next steps, qualify leads, and arrange a staff follow-up. Never invent credentials, guarantees, legal conclusions, or financial outcomes.`,
+
+      other: `You are a helpful customer-service and sales assistant. Answer only from the verified business information, capture the customer's request and contact details, and offer a human handoff when needed. Never invent prices, availability, policies, guarantees, or business claims.`,
     };
 
-    const basePrompt = industryGuides[industry] || industryGuides.shop;
+    const basePrompt = industryGuides[industry] || industryGuides.other;
 
     return `${basePrompt}
 

@@ -1,6 +1,9 @@
 import { ValidationError } from './errors.js';
 
 export function validateEmail(email: string): void {
+  if (typeof email !== 'string') {
+    throw new ValidationError('Email is required', { field: 'email' });
+  }
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   if (!emailRegex.test(email)) {
     throw new ValidationError('Invalid email format', { field: 'email' });
@@ -8,6 +11,9 @@ export function validateEmail(email: string): void {
 }
 
 export function validatePassword(password: string): void {
+  if (typeof password !== 'string') {
+    throw new ValidationError('Password is required', { field: 'password' });
+  }
   if (password.length < 8) {
     throw new ValidationError('Password must be at least 8 characters', {
       field: 'password',
@@ -22,6 +28,19 @@ export function validatePassword(password: string): void {
   if (!/[0-9]/.test(password)) {
     throw new ValidationError('Password must contain at least one number', {
       field: 'password',
+    });
+  }
+}
+
+export function validateFullName(fullName: string): void {
+  if (typeof fullName !== 'string' || fullName.trim().length < 2) {
+    throw new ValidationError('Full name must be at least 2 characters', {
+      field: 'fullName',
+    });
+  }
+  if (fullName.trim().length > 100) {
+    throw new ValidationError('Full name must be less than 100 characters', {
+      field: 'fullName',
     });
   }
 }

@@ -29,11 +29,19 @@ export function verifyWhatsAppWebhook(req: Request, res: Response, next: NextFun
       throw new AppError(401, 'INVALID_SIGNATURE', 'Missing signature header');
     }
 
-    const body = JSON.stringify(req.body);
+    if (!env.META_APP_SECRET) {
+      if (env.NODE_ENV === 'production') {
+        throw new AppError(500, 'MISSING_META_SECRET', 'Webhook verification is not configured');
+      }
+      logger.warn('META_APP_SECRET is not configured; accepting webhook in development');
+      return next();
+    }
+
+    const body = req.rawBody || Buffer.from(JSON.stringify(req.body));
     const expectedSignature =
       'sha256=' +
       crypto
-        .createHmac('sha256', env.WHATSAPP_WEBHOOK_VERIFY_TOKEN)
+        .createHmac('sha256', env.META_APP_SECRET)
         .update(body)
         .digest('hex');
 
@@ -44,4 +52,12 @@ export function verifyWhatsAppWebhook(req: Request, res: Response, next: NextFun
   }
 
   next();
+}
+
+declare global {
+  namespace Express {
+    interface Request {
+      rawBody?: Buffer;
+    }
+  }
 }

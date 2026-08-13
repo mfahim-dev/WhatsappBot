@@ -2,6 +2,8 @@ import { Router, Request, Response } from 'express';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { authService } from '../services/auth.service.js';
 import { ApiResponse } from '../types/index.js';
+import { authMiddleware } from '../middleware/auth.js';
+import { AuthenticationError } from '../utils/errors.js';
 
 const router = Router();
 
@@ -41,9 +43,10 @@ router.post(
 
 router.get(
   '/me',
+  authMiddleware,
   asyncHandler(async (req: Request, res: Response) => {
     if (!req.user) {
-      throw new Error('Unauthorized');
+      throw new AuthenticationError();
     }
 
     const user = await authService.getUserById(req.user.userId);

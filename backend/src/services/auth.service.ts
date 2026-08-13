@@ -1,15 +1,19 @@
 import bcryptjs from 'bcryptjs';
 import { prisma } from '../config/database.js';
-import { validatePassword, validateEmail } from '../utils/validators.js';
+import { validatePassword, validateEmail, validateFullName } from '../utils/validators.js';
 import { AuthenticationError, ConflictError, NotFoundError } from '../utils/errors.js';
-import { generateToken, AuthPayload } from '../middleware/auth.js';
+import { generateToken } from '../middleware/auth.js';
 
 export class AuthService {
   async signup(email: string, password: string, fullName: string, phone?: string) {
-    validateEmail(email);
-    validatePassword(password);
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : email;
+    const normalizedName = typeof fullName === 'string' ? fullName.trim() : fullName;
 
-    const existingUser = await prisma.user.findUnique({ where: { email } });
+    validateEmail(normalizedEmail);
+    validatePassword(password);
+    validateFullName(normalizedName);
+
+    const existingUser = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (existingUser) {
       throw new ConflictError('Email already registered');
     }
@@ -18,10 +22,10 @@ export class AuthService {
 
     const user = await prisma.user.create({
       data: {
-        email,
+        email: normalizedEmail,
         passwordHash: hashedPassword,
-        fullName,
-        phone,
+        fullName: normalizedName,
+        phone: typeof phone === 'string' && phone.trim() ? phone.trim() : undefined,
       },
     });
 
@@ -41,9 +45,13 @@ export class AuthService {
   }
 
   async login(email: string, password: string) {
-    validateEmail(email);
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : email;
+    validateEmail(normalizedEmail);
+    if (typeof password !== 'string' || !password) {
+      throw new AuthenticationError('Invalid credentials');
+    }
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (!user) {
       throw new AuthenticationError('Invalid credentials');
     }
@@ -71,7 +79,12 @@ export class AuthService {
   async getUserById(userId: string) {
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      include: {
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        phone: true,
+        createdAt: true,
         businesses: {
           select: {
             id: true,

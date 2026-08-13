@@ -36,19 +36,28 @@ model Business {
   // Core info
   name                  String
   description           String?
-  industry              String   // "clinic", "restaurant", "salon", "tutor", "shop"
+  industry              String   @default("other")
+  address               String?
+  openingHours          String?  @db.Text
+  bookingInstructions   String?  @db.Text
+  emergencyContact      String?
   
   // WhatsApp configuration
-  whatsappPhoneNumber   String   @unique
-  whatsappBusinessId    String
-  whatsappAccessToken   String   @db.Text // Long token, needs Text type
+  whatsappPhoneNumber   String?  @unique
+  whatsappPhoneNumberId String?  @unique
+  whatsappBusinessId    String?
+  whatsappAccessToken   String?  @db.Text
   
   // AI Configuration
-  systemPrompt          String   @db.Text // Custom instructions for Claude
-  language              String   @default("urdu") // "urdu", "roman_urdu", "english"
+  systemPrompt          String   @default("") @db.Text
+  knowledgeBase         String   @default("") @db.Text
+  assistantName         String   @default("Business Assistant")
+  welcomeMessage        String   @default("Thank you for contacting us. How can we help you today?") @db.Text
+  language              String   @default("english")
+  isBotPaused           Boolean  @default(false)
   
   // Billing
-  stripeCustomerId      String?
+  stripeCustomerId      String?  @unique
   subscriptionStatus    String   @default("free") // "free", "active", "canceled"
   subscriptionPlanId    String?
   monthlyMessageLimit   Int      @default(100)    // Free tier limit
@@ -62,6 +71,7 @@ model Business {
   conversations         Conversation[]
   webhookEvents         WebhookEvent[]
   payments              Payment[]
+  leads                 Lead[]
   
   // Timestamps
   createdAt             DateTime @default(now())
@@ -87,6 +97,9 @@ model Conversation {
   messageHistory      Message[]
   lastMessageAt       DateTime  @default(now())
   isActive            Boolean   @default(true)
+  isHumanTakeover     Boolean   @default(false)
+  appointmentRequested Boolean  @default(false)
+  leadStatus          String    @default("new")
   
   // Timestamps
   createdAt           DateTime  @default(now())
@@ -113,7 +126,7 @@ model Message {
   mediaType      String?  // "image", "document", "audio"
   
   // Metadata
-  whatsappMessageId String? // WhatsApp's message ID for deduplication
+  whatsappMessageId String? @unique
   
   // Timestamps
   createdAt      DateTime @default(now())
@@ -129,7 +142,7 @@ model WebhookEvent {
   business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
   
   eventType  String   // "message_received", "message_sent", "status_update"
-  payload    String   @db.Json
+  payload    Json
   processed  Boolean  @default(false)
   error      String?  @db.Text
   
@@ -137,6 +150,24 @@ model WebhookEvent {
   
   @@index([businessId])
   @@index([processed])
+}
+
+model Lead {
+  id              String   @id @default(cuid())
+  businessId      String
+  business        Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  conversationId  String?  @unique
+  customerName    String?
+  customerPhone   String
+  requestedService String?
+  preferredTime   String?
+  status          String   @default("new")
+  notes           String?  @db.Text
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([businessId, status])
+  @@index([customerPhone])
 }
 
 // ============= PAYMENTS (for Stripe webhooks) =============

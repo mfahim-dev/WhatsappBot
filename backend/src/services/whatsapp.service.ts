@@ -4,8 +4,10 @@ import { NotFoundError, InternalServerError } from '../utils/errors.js';
 import { WhatsAppMessage, WhatsAppResponse } from '../types/index.js';
 import { logger } from '../utils/logger.js';
 import { TIMEOUTS } from '../config/constants.js';
+import { env } from '../config/env.js';
+import { decryptSecret } from '../utils/secrets.js';
 
-const WHATSAPP_API_BASE = 'https://graph.instagram.com/v18.0';
+const WHATSAPP_API_BASE = `https://graph.facebook.com/${env.WHATSAPP_GRAPH_VERSION}`;
 
 export class WhatsAppService {
   async sendMessage(
@@ -21,13 +23,13 @@ export class WhatsAppService {
       throw new NotFoundError('Business');
     }
 
-    if (!business.isActive) {
+    if (!business.isActive || !business.whatsappPhoneNumberId || !business.whatsappAccessToken) {
       throw new Error('Business is not active');
     }
 
     try {
       const response = await axios.post<WhatsAppResponse>(
-        `${WHATSAPP_API_BASE}/${business.whatsappPhoneNumber}/messages`,
+        `${WHATSAPP_API_BASE}/${business.whatsappPhoneNumberId}/messages`,
         {
           messaging_product: 'whatsapp',
           to: customerPhoneNumber,
@@ -36,7 +38,7 @@ export class WhatsAppService {
         },
         {
           headers: {
-            Authorization: `Bearer ${business.whatsappAccessToken}`,
+            Authorization: `Bearer ${decryptSecret(business.whatsappAccessToken)}`,
           },
           timeout: TIMEOUTS.WHATSAPP_WEBHOOK,
         }
@@ -49,9 +51,9 @@ export class WhatsAppService {
     }
   }
 
-  async getBusinessByPhoneNumber(phoneNumber: string) {
+  async getBusinessByPhoneNumberId(phoneNumberId: string) {
     const business = await prisma.business.findUnique({
-      where: { whatsappPhoneNumber: phoneNumber },
+      where: { whatsappPhoneNumberId: phoneNumberId },
     });
 
     if (!business) {
@@ -73,6 +75,7 @@ export class WhatsAppService {
 
     return {
       from: message.from,
+      customerName: contact?.profile?.name,
       text: message.text?.body,
       timestamp: parseInt(message.timestamp),
       messageId: message.id,

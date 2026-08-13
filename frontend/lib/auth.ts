@@ -11,7 +11,11 @@ export function getToken(): string | undefined {
 }
 
 export function setToken(token: string): void {
-  Cookies.set('token', token, { expires: 7 })
+  Cookies.set('token', token, {
+    expires: 7,
+    sameSite: 'strict',
+    secure: window.location.protocol === 'https:',
+  })
 }
 
 export function removeToken(): void {

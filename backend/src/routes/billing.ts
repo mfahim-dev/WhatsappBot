@@ -4,6 +4,7 @@ import { authMiddleware } from '../middleware/auth.js';
 import { businessService } from '../services/business.service.js';
 import { prisma } from '../config/database.js';
 import { ApiResponse } from '../types/index.js';
+import { AuthenticationError } from '../utils/errors.js';
 
 const router = Router();
 
@@ -14,7 +15,7 @@ router.use(authMiddleware);
 router.get(
   '/:businessId/info',
   asyncHandler(async (req: Request, res: Response) => {
-    if (!req.user) throw new Error('Unauthorized');
+    if (!req.user) throw new AuthenticationError();
 
     const business = await businessService.getBusinessById(
       req.params.businessId,
@@ -49,7 +50,7 @@ router.get(
 router.get(
   '/:businessId/payments',
   asyncHandler(async (req: Request, res: Response) => {
-    if (!req.user) throw new Error('Unauthorized');
+    if (!req.user) throw new AuthenticationError();
 
     // Verify ownership
     const business = await businessService.getBusinessById(
