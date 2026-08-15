@@ -47,6 +47,13 @@ export function createMessageJobProcessor(dependencies: ProcessorDependencies = 
       const incoming = await prisma.message.create({
         data: { conversationId: conversation.id, role: 'user', content: message.text || '[Media message]', whatsappMessageId: message.messageId, deliveryStatus: 'received' },
       });
+      publishBusinessEvent({
+        type: 'new_message',
+        businessId,
+        data: { conversationId: conversation.id, messageId: incoming.id, role: 'user', content: incoming.content },
+      });
+      publishBusinessEvent({ type: 'conversation.updated', businessId, data: { conversationId: conversation.id } });
+
       const history = await prisma.message.findMany({
         where: { conversationId: conversation.id, id: { not: incoming.id } }, orderBy: { createdAt: 'desc' }, take: 10,
       });
@@ -58,11 +65,16 @@ export function createMessageJobProcessor(dependencies: ProcessorDependencies = 
       const lead = ['appointment', 'book', 'booking', 'consultation', 'schedule', 'order', 'buy', 'quote', 'reservation', 'viewing', 'interested'].some((keyword) => text.includes(keyword));
       if (takeover || business.isBotPaused || conversation.isHumanTakeover) {
         await prisma.conversation.update({ where: { id: conversation.id }, data: { isHumanTakeover: true } });
+        publishBusinessEvent({
+          type: 'takeover_updated',
+          businessId,
+          data: { conversationId: conversation.id, isHumanTakeover: true },
+        });
         publishBusinessEvent({ type: 'conversation.updated', businessId, data: { conversationId: conversation.id } });
         return { conversationId: conversation.id, handedOff: true };
       }
       if (lead) {
-        await prisma.$transaction([
+        const [, leadRecord] = await prisma.$transaction([
           prisma.conversation.update({ where: { id: conversation.id }, data: { appointmentRequested: true, leadStatus: 'new' } }),
           prisma.lead.upsert({
             where: { conversationId: conversation.id },
@@ -70,13 +82,18 @@ export function createMessageJobProcessor(dependencies: ProcessorDependencies = 
             create: { businessId, conversationId: conversation.id, customerName: message.customerName, customerPhone: message.from, notes: message.text },
           }),
         ]);
+        publishBusinessEvent({
+          type: 'new_lead',
+          businessId,
+          data: { conversationId: conversation.id, leadId: leadRecord?.id },
+        });
         publishBusinessEvent({ type: 'lead.updated', businessId, data: { conversationId: conversation.id } });
       }
 
       if (history.length === 0 && business.welcomeMessage?.trim()) {
         const welcomeText = business.welcomeMessage.trim();
         const welcomeMsgId = await whatsappService.sendMessage(businessId, message.from, welcomeText);
-        await prisma.message.create({
+        const welcomeMsg = await prisma.message.create({
           data: {
             conversationId: conversation.id,
             role: 'assistant',
@@ -85,6 +102,11 @@ export function createMessageJobProcessor(dependencies: ProcessorDependencies = 
             deliveryStatus: 'sent',
             statusUpdatedAt: new Date(),
           },
+        });
+        publishBusinessEvent({
+          type: 'new_message',
+          businessId,
+          data: { conversationId: conversation.id, messageId: welcomeMsg.id, role: 'assistant', content: welcomeText },
         });
       }
 
@@ -104,6 +126,11 @@ export function createMessageJobProcessor(dependencies: ProcessorDependencies = 
         data: { whatsappMessageId: responseMessageId, deliveryStatus: 'sent', statusUpdatedAt: new Date() },
       });
       await businessService.incrementMessageCount(businessId);
+      publishBusinessEvent({
+        type: 'new_message',
+        businessId,
+        data: { conversationId: conversation.id, messageId: assistantMessage.id, role: 'assistant', content: response.content },
+      });
       publishBusinessEvent({ type: 'conversation.updated', businessId, data: { conversationId: conversation.id } });
       return { conversationId: conversation.id, responseMessageId, tokensUsed: response.tokensUsed };
     } catch (error) {

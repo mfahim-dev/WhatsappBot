@@ -1,7 +1,19 @@
 import { Response } from 'express';
 
-export type RealtimeEventType = 'conversation.updated' | 'lead.updated' | 'message.status';
-export type RealtimeEvent = { type: RealtimeEventType; businessId: string; data?: unknown };
+export type RealtimeEventType =
+  | 'new_message'
+  | 'new_lead'
+  | 'takeover_updated'
+  | 'conversation.updated'
+  | 'lead.updated'
+  | 'message.status'
+  | 'connected';
+
+export type RealtimeEvent = {
+  type: RealtimeEventType;
+  businessId: string;
+  data?: unknown;
+};
 
 const clients = new Map<string, Set<Response>>();
 
@@ -11,11 +23,34 @@ export function subscribeToBusiness(businessId: string, response: Response): () 
   clients.set(businessId, subscribers);
   return () => {
     subscribers.delete(response);
-    if (subscribers.size === 0) clients.delete(businessId);
+    if (subscribers.size === 0) {
+      clients.delete(businessId);
+    }
   };
 }
 
 export function publishBusinessEvent(event: RealtimeEvent): void {
-  const payload = `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
-  for (const response of clients.get(event.businessId) || []) response.write(payload);
+  const subscribers = clients.get(event.businessId);
+  if (!subscribers || subscribers.size === 0) return;
+
+  const dataPayload = JSON.stringify(event);
+  const messageBlock = `event: ${event.type}\ndata: ${dataPayload}\n\n`;
+  const defaultBlock = `data: ${dataPayload}\n\n`;
+
+  for (const response of subscribers) {
+    try {
+      response.write(messageBlock);
+      response.write(defaultBlock);
+    } catch {
+      // Ignore write errors on closed sockets
+    }
+  }
+}
+
+export function getSubscriberCount(businessId: string): number {
+  return clients.get(businessId)?.size || 0;
+}
+
+export function clearSubscribers(): void {
+  clients.clear();
 }
