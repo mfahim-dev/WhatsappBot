@@ -212,6 +212,111 @@ export class BusinessService {
     });
   }
 
+  async getBusinessAnalytics(businessId: string, userId?: string) {
+    const business = await this.getBusinessById(businessId, userId);
+
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29);
+    thirtyDaysAgo.setHours(0, 0, 0, 0);
+
+    // Query messages in the last 30 days
+    const messages = await prisma.message.findMany({
+      where: {
+        conversation: { businessId: business.id },
+        createdAt: { gte: thirtyDaysAgo },
+      },
+      select: { createdAt: true, role: true, content: true },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    // Populate all 30 days
+    const dateCounts: Record<string, number> = {};
+    for (let i = 0; i < 30; i++) {
+      const d = new Date(thirtyDaysAgo);
+      d.setDate(d.getDate() + i);
+      const dateStr = d.toISOString().slice(0, 10);
+      dateCounts[dateStr] = 0;
+    }
+
+    for (const msg of messages) {
+      const dateStr = msg.createdAt.toISOString().slice(0, 10);
+      if (dateCounts[dateStr] !== undefined) {
+        dateCounts[dateStr]++;
+      }
+    }
+
+    const messagesPerDay = Object.entries(dateCounts).map(([date, count]) => ({
+      date,
+      count,
+    }));
+
+    // Query conversations and leads
+    const [totalConversations, totalLeads, leads] = await prisma.$transaction([
+      prisma.conversation.count({ where: { businessId: business.id } }),
+      prisma.lead.count({ where: { businessId: business.id } }),
+      prisma.lead.findMany({
+        where: { businessId: business.id },
+        select: { requestedService: true, notes: true, status: true },
+      }),
+    ]);
+
+    // Categorize top intents from leads & messages
+    const intentMap: Record<string, number> = {
+      booking: 0,
+      pricing: 0,
+      hours: 0,
+      general: 0,
+    };
+
+    for (const lead of leads) {
+      const text = `${lead.requestedService || ''} ${lead.notes || ''}`.toLowerCase();
+      if (/book|appointment|consult|schedule|reserve|order|buy/.test(text)) {
+        intentMap.booking += 1;
+      } else if (/price|cost|fee|rate|discount|charge/.test(text)) {
+        intentMap.pricing += 1;
+      } else if (/hour|time|open|close|timing/.test(text)) {
+        intentMap.hours += 1;
+      } else {
+        intentMap.general += 1;
+      }
+    }
+
+    for (const msg of messages.filter((m) => m.role === 'user')) {
+      const text = (msg.content || '').toLowerCase();
+      if (/book|appointment|consult|schedule|reserve|order|buy/.test(text)) {
+        intentMap.booking += 1;
+      } else if (/price|cost|fee|rate|discount|how much|pkr|rs/.test(text)) {
+        intentMap.pricing += 1;
+      } else if (/hour|time|open|close|timing|when/.test(text)) {
+        intentMap.hours += 1;
+      } else {
+        intentMap.general += 1;
+      }
+    }
+
+    // Default fallback distribution if no traffic yet
+    if (Object.values(intentMap).every((v) => v === 0)) {
+      intentMap.booking = totalLeads;
+      intentMap.general = Math.max(0, totalConversations - totalLeads);
+    }
+
+    const topIntents = Object.entries(intentMap)
+      .map(([intent, count]) => ({ intent, count }))
+      .sort((a, b) => b.count - a.count);
+
+    const conversionRate =
+      totalConversations > 0 ? Number((totalLeads / totalConversations).toFixed(2)) : 0;
+
+    return {
+      messagesPerDay,
+      topIntents,
+      conversionRate,
+      totalMessages30d: messages.length,
+      totalConversations,
+      totalLeads,
+    };
+  }
+
   toPublicBusiness<T extends Record<string, any>>(business: T) {
     const { whatsappAccessToken: _token, ...safeBusiness } = business;
     return {

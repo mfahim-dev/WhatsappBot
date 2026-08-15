@@ -105,6 +105,98 @@ router.get(
   })
 );
 
+// GET: Export leads as CSV
+router.get(
+  '/business/:businessId/leads/export',
+  asyncHandler(async (req: Request, res: Response) => {
+    if (!req.user) throw new AuthenticationError();
+    const business = await prisma.business.findFirst({
+      where: { id: req.params.businessId, userId: req.user.userId },
+    });
+    if (!business) throw new AuthorizationError();
+
+    const status = String(req.query.status || 'all');
+    if (status !== 'all' && !isLeadStatus(status)) {
+      throw new ValidationError('Invalid lead status filter', { field: 'status' });
+    }
+
+    const fromStr = typeof req.query.from === 'string' ? req.query.from.trim() : '';
+    const toStr = typeof req.query.to === 'string' ? req.query.to.trim() : '';
+
+    let fromDate: Date | undefined;
+    let toDate: Date | undefined;
+
+    if (fromStr) {
+      fromDate = new Date(fromStr);
+      if (isNaN(fromDate.getTime())) {
+        throw new ValidationError('Invalid from date format (expected YYYY-MM-DD)', { field: 'from' });
+      }
+      fromDate.setHours(0, 0, 0, 0);
+    }
+
+    if (toStr) {
+      toDate = new Date(toStr);
+      if (isNaN(toDate.getTime())) {
+        throw new ValidationError('Invalid to date format (expected YYYY-MM-DD)', { field: 'to' });
+      }
+      toDate.setHours(23, 59, 59, 999);
+    }
+
+    const where: any = {
+      businessId: business.id,
+      ...(status !== 'all' ? { status } : {}),
+      ...(fromDate || toDate
+        ? {
+            createdAt: {
+              ...(fromDate ? { gte: fromDate } : {}),
+              ...(toDate ? { lte: toDate } : {}),
+            },
+          }
+        : {}),
+    };
+
+    const leads = await prisma.lead.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const safeName = (business.name || 'business')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    const filename = `${safeName || 'business'}-leads-${new Date().toISOString().slice(0, 10)}.csv`;
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'no-cache');
+
+    const escapeCsv = (val: unknown): string => {
+      if (val === null || val === undefined) return '""';
+      const str = String(val);
+      return `"${str.replace(/"/g, '""')}"`;
+    };
+
+    // UTF-8 BOM + Header
+    res.write('\uFEFFDate,Customer Name,Phone,Service,Preferred Time,Status,Notes\r\n');
+
+    for (const lead of leads) {
+      const date = lead.createdAt ? lead.createdAt.toISOString().slice(0, 10) : '';
+      const row = [
+        escapeCsv(date),
+        escapeCsv(lead.customerName || ''),
+        escapeCsv(lead.customerPhone || ''),
+        escapeCsv(lead.requestedService || ''),
+        escapeCsv(lead.preferredTime || ''),
+        escapeCsv(lead.status || ''),
+        escapeCsv(lead.notes || ''),
+      ].join(',');
+      res.write(`${row}\r\n`);
+    }
+
+    res.end();
+  })
+);
+
 router.get(
   '/business/:businessId/leads',
   asyncHandler(async (req: Request, res: Response) => {

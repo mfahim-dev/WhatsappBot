@@ -6,7 +6,7 @@ import { CalendarClock, CheckCircle2, Download, MessageSquare, Search, Target, U
 import api from '@/lib/api'
 import type { Lead, LeadStats, LeadStatus } from '@shared/types'
 import { useBusinessSelection } from '@/hooks/useBusinessSelection'
-import { useBusinessEvents } from '@/hooks/useBusinessEvents'
+import { useInboxEvents } from '@/hooks/useInboxEvents'
 const stages: Array<[LeadStatus, string]> = [['new', 'New'], ['contacted', 'Contacted'], ['qualified', 'Qualified'], ['won', 'Won'], ['lost', 'Lost']]
 const emptyStats: LeadStats = { total: 0, open: 0, new: 0, contacted: 0, qualified: 0, won: 0, lost: 0 }
 
@@ -27,7 +27,7 @@ export default function LeadsPage() {
   }, [query, status])
 
   useEffect(() => { const timer = window.setTimeout(() => { if (businessId) loadLeads(businessId).finally(() => setLoading(false)); else if (!businessLoading) setLoading(false) }, 0); return () => window.clearTimeout(timer) }, [businessId, businessLoading, loadLeads])
-  useBusinessEvents(businessId, () => { void loadLeads(businessId) })
+  useInboxEvents(businessId, () => { void loadLeads(businessId) })
 
   useEffect(() => {
     if (!businessId) return
@@ -46,15 +46,28 @@ export default function LeadsPage() {
   }
 
   const exportCsv = async () => {
-    const response: any = await api.get(`/conversations/business/${businessId}/leads`, { params: { status, limit: 100 } })
-    const rows = (response.data?.data || []) as Lead[]
-    const cell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`
-    const csv = [
-      ['Name', 'Phone', 'Service', 'Preferred time', 'Status', 'Notes', 'Created'].join(','),
-      ...rows.map((lead) => [lead.customerName, lead.customerPhone, lead.requestedService, lead.preferredTime, lead.status, lead.notes, lead.createdAt].map(cell).join(',')),
-    ].join('\r\n')
-    const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))
-    const link = document.createElement('a'); link.href = url; link.download = `${business?.name || 'business'}-leads.csv`; link.click(); URL.revokeObjectURL(url)
+    if (!businessId) return
+    const params = new URLSearchParams()
+    if (status !== 'all') params.append('status', status)
+    const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
+    const queryStr = params.toString() ? `?${params.toString()}` : ''
+    const exportUrl = `${base}/conversations/business/${businessId}/leads/export${queryStr}`
+
+    try {
+      const res = await fetch(exportUrl, { credentials: 'include' })
+      if (!res.ok) throw new Error('Export failed')
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `${(business?.name || 'business').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-leads-${new Date().toISOString().slice(0, 10)}.csv`
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      console.error('Failed to export leads CSV:', err)
+    }
   }
 
   if (loading) return <div className="mx-auto max-w-6xl animate-pulse"><div className="h-12 w-52 rounded-xl bg-[#e1e5e1]" /><div className="mt-8 h-[580px] rounded-3xl bg-white" /></div>

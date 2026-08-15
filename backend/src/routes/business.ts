@@ -6,7 +6,7 @@ import { ApiResponse } from '../types/index.js';
 import { AuthenticationError } from '../utils/errors.js';
 
 type BusinessService = Pick<typeof businessService,
-  'createBusiness' | 'getBusinessesByUserId' | 'getBusinessById' | 'updateBusiness' | 'toPublicBusiness'
+  'createBusiness' | 'getBusinessesByUserId' | 'getBusinessById' | 'updateBusiness' | 'toPublicBusiness' | 'getBusinessAnalytics'
 >;
 
 export function createBusinessRouter(service: BusinessService = businessService) {
@@ -14,6 +14,27 @@ const router = Router();
 
 // All routes require authentication
 router.use(authMiddleware);
+
+// GET: Business analytics (messages per day, top intents, conversion rate)
+router.get(
+  '/:businessId/analytics',
+  asyncHandler(async (req: Request, res: Response) => {
+    if (!req.user) throw new AuthenticationError();
+
+    const analytics = await service.getBusinessAnalytics(
+      req.params.businessId,
+      req.user.userId
+    );
+
+    const response: ApiResponse = {
+      success: true,
+      data: analytics,
+      timestamp: new Date().toISOString(),
+    };
+
+    res.status(200).json(response);
+  })
+);
 
 // POST: Create new business
 router.post(
