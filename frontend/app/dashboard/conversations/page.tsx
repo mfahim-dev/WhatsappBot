@@ -1,11 +1,12 @@
 'use client'
 
 import { FormEvent, useEffect, useState } from 'react'
-import { Bot, CalendarCheck, MessageCircle, PauseCircle, PlayCircle, Search, Send, UserRound } from 'lucide-react'
+import { Bot, CalendarCheck, FileText, MessageCircle, PauseCircle, PlayCircle, Search, Send, UserRound } from 'lucide-react'
 import api from '@/lib/api'
 import type { Conversation } from '@shared/types'
 import { useBusinessSelection } from '@/hooks/useBusinessSelection'
-import { useBusinessEvents } from '@/hooks/useBusinessEvents'
+import { useInboxEvents } from '@/hooks/useInboxEvents'
+import { TemplatePickerModal } from '@/components/conversations/TemplatePickerModal'
 
 export default function ConversationsPage() {
   const { businessId, loading: businessLoading } = useBusinessSelection()
@@ -16,6 +17,7 @@ export default function ConversationsPage() {
   const [view, setView] = useState<'all' | 'leads' | 'takeover'>('all')
   const [reply, setReply] = useState('')
   const [sending, setSending] = useState(false)
+  const [templateModalOpen, setTemplateModalOpen] = useState(false)
 
   const loadConversation = async (id: string) => {
     const response: any = await api.get(`/conversations/${id}`)
@@ -28,7 +30,7 @@ export default function ConversationsPage() {
     setItems(conversations)
     if (selected && conversations.some((item: Conversation) => item.id === selected.id)) await loadConversation(selected.id)
   }
-  useBusinessEvents(businessId, () => { void loadInbox() })
+  useInboxEvents(businessId, () => { void loadInbox() })
   useEffect(() => {
     const load = async () => {
       if (!businessId) { if (!businessLoading) setLoading(false); return }
@@ -80,7 +82,10 @@ export default function ConversationsPage() {
         {selected ? <section className="flex min-h-[560px] flex-col">
           <header className="flex items-center justify-between border-b border-[#e6e9e6] px-5 py-4 sm:px-6">
             <div><div className="flex items-center gap-2"><h2 className="font-semibold">{selected.customerName || `+${selected.customerPhoneNumber}`}</h2>{selected.appointmentRequested && <span className="inline-flex items-center gap-1 rounded-full bg-[#f8ece7] px-2 py-1 text-[11px] font-semibold text-[#a65540]"><CalendarCheck size={12} />Lead</span>}</div><p className="mt-1 text-xs text-[#89928e]">+{selected.customerPhoneNumber}</p></div>
-            <button onClick={toggleTakeover} className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold ${selected.isHumanTakeover ? 'bg-[#e6f0ea] text-[#275f48]' : 'bg-[#f7e9e4] text-[#9d4b38]'}`}>{selected.isHumanTakeover ? <PlayCircle size={15} /> : <PauseCircle size={15} />}{selected.isHumanTakeover ? 'Resume assistant' : 'Take over'}</button>
+            <div className="flex items-center gap-2">
+              <button onClick={() => setTemplateModalOpen(true)} className="inline-flex items-center gap-1.5 rounded-full border border-[#d1d8d3] bg-white px-3.5 py-2 text-xs font-semibold text-[#17201d] transition hover:bg-[#f6f7f4]"><FileText size={14} className="text-[#174b3a]" /> Send template</button>
+              <button onClick={toggleTakeover} className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold ${selected.isHumanTakeover ? 'bg-[#e6f0ea] text-[#275f48]' : 'bg-[#f7e9e4] text-[#9d4b38]'}`}>{selected.isHumanTakeover ? <PlayCircle size={15} /> : <PauseCircle size={15} />}{selected.isHumanTakeover ? 'Resume assistant' : 'Take over'}</button>
+            </div>
           </header>
           <div className="flex-1 space-y-4 overflow-y-auto bg-[#fafaf7] p-5 sm:p-7">
             {selected.messageHistory.map((message) => <div key={message.id} className={`flex gap-2 ${message.role === 'assistant' ? 'justify-end' : 'justify-start'}`}>{message.role === 'assistant' && <span className="mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#dcece3] text-[#174b3a]"><Bot size={13} /></span>}<div className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-6 ${message.role === 'assistant' ? 'rounded-tr-sm bg-[#dcece3] text-[#173f31]' : 'rounded-tl-sm bg-white shadow-sm'}`}><p>{message.content}</p><p className="mt-1 flex justify-end gap-1 text-[10px] opacity-55"><span>{new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>{message.role === 'assistant' && <DeliveryStatus status={message.deliveryStatus} failureReason={message.failureReason} />}</p></div></div>)}
@@ -88,6 +93,20 @@ export default function ConversationsPage() {
           <form onSubmit={sendReply} className="border-t border-[#e6e9e6] bg-white p-4"><div className="flex items-center gap-2 rounded-2xl border border-[#dbe0dc] p-2 pl-4"><input value={reply} maxLength={1000} onChange={(e) => setReply(e.target.value)} placeholder="Reply as staff…" className="min-w-0 flex-1 bg-transparent text-sm outline-none" /><button disabled={sending || !reply.trim()} className="grid h-10 w-10 place-items-center rounded-xl bg-[#174b3a] text-white disabled:opacity-40" aria-label="Send reply"><Send size={16} /></button></div><p className="mt-2 px-2 text-[11px] text-[#8a9490]">{selected.customerPhoneNumber === 'simulator-customer' ? 'Test reply: saved to this inbox without sending WhatsApp.' : 'Sending a staff reply keeps human takeover enabled.'}</p></form>
         </section> : <div className="hidden place-items-center text-sm text-[#7c8682] lg:grid">Choose a conversation</div>}
       </div>
+
+      {selected && businessId && (
+        <TemplatePickerModal
+          isOpen={templateModalOpen}
+          businessId={businessId}
+          customerPhone={selected.customerPhoneNumber}
+          customerName={selected.customerName}
+          onClose={() => setTemplateModalOpen(false)}
+          onSent={async () => {
+            await loadConversation(selected.id)
+            await loadInbox()
+          }}
+        />
+      )}
     </div>
   )
 }

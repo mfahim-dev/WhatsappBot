@@ -9,10 +9,12 @@ import { Queue } from 'bullmq';
 import { QUEUE_NAMES, JOB_PRIORITIES } from '../config/constants.js';
 import { verifyWhatsAppWebhook } from '../middleware/verifyWhatsApp.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { AuthorizationError } from '../utils/errors.js';
+import { AuthenticationError, AuthorizationError, ValidationError } from '../utils/errors.js';
 import { webhookRateLimit } from '../middleware/rateLimits.js';
 import { getStatusFailureReason, shouldApplyMessageStatus } from '../services/messageStatus.js';
 import { publishBusinessEvent } from '../services/realtime.js';
+import { whatsappTemplateService } from '../services/whatsappTemplate.service.js';
+import { businessService } from '../services/business.service.js';
 
 const router = Router();
 
@@ -142,6 +144,111 @@ router.post(
     const response: ApiResponse = {
       success: true,
       data: { messageId },
+      timestamp: new Date().toISOString(),
+    };
+
+    res.status(200).json(response);
+  })
+);
+
+// POST: Send pre-approved template message
+router.post(
+  '/template',
+  authMiddleware,
+  asyncHandler(async (req: Request, res: Response) => {
+    if (!req.user) throw new AuthenticationError();
+
+    const { businessId, to, templateName, languageCode = 'en', components = [] } = req.body || {};
+
+    if (!businessId) {
+      throw new ValidationError('businessId is required', { field: 'businessId' });
+    }
+    if (!to) {
+      throw new ValidationError('to (recipient phone number) is required', { field: 'to' });
+    }
+    if (!templateName) {
+      throw new ValidationError('templateName is required', { field: 'templateName' });
+    }
+
+    const business = await prisma.business.findFirst({
+      where: { id: businessId, userId: req.user.userId },
+    });
+    if (!business) throw new AuthorizationError();
+
+    const messageId = await whatsappTemplateService.sendTemplate(
+      businessId,
+      to,
+      templateName,
+      languageCode,
+      components
+    );
+
+    // Find or create conversation
+    let conversation = await prisma.conversation.findUnique({
+      where: {
+        businessId_customerPhoneNumber: {
+          businessId,
+          customerPhoneNumber: to,
+        },
+      },
+    });
+
+    if (!conversation) {
+      conversation = await prisma.conversation.create({
+        data: {
+          businessId,
+          userId: business.userId,
+          customerPhoneNumber: to,
+          isHumanTakeover: true,
+          lastMessageAt: new Date(),
+        },
+      });
+    } else {
+      await prisma.conversation.update({
+        where: { id: conversation.id },
+        data: {
+          isHumanTakeover: true,
+          lastMessageAt: new Date(),
+        },
+      });
+    }
+
+    const savedMessage = await prisma.message.create({
+      data: {
+        conversationId: conversation.id,
+        role: 'assistant',
+        content: `[Template: ${templateName}]`,
+        whatsappMessageId: messageId,
+        deliveryStatus: 'sent',
+        statusUpdatedAt: new Date(),
+      },
+    });
+
+    await businessService.incrementMessageCount(businessId).catch(() => undefined);
+
+    publishBusinessEvent({
+      type: 'new_message',
+      businessId,
+      data: {
+        conversationId: conversation.id,
+        messageId: savedMessage.id,
+        role: 'assistant',
+        content: savedMessage.content,
+      },
+    });
+    publishBusinessEvent({
+      type: 'conversation.updated',
+      businessId,
+      data: { conversationId: conversation.id },
+    });
+
+    const response: ApiResponse = {
+      success: true,
+      data: {
+        messageId,
+        conversationId: conversation.id,
+        message: savedMessage,
+      },
       timestamp: new Date().toISOString(),
     };
 
