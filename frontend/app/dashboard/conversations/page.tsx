@@ -1,6 +1,6 @@
 'use client'
 
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, useEffect, useRef, useState } from 'react'
 import { Bot, CalendarCheck, FileText, MessageCircle, PauseCircle, PlayCircle, Search, Send, UserRound } from 'lucide-react'
 import api from '@/lib/api'
 import type { Conversation } from '@shared/types'
@@ -18,19 +18,37 @@ export default function ConversationsPage() {
   const [reply, setReply] = useState('')
   const [sending, setSending] = useState(false)
   const [templateModalOpen, setTemplateModalOpen] = useState(false)
+  const inboxDebounceRef = useRef<NodeJS.Timeout | null>(null)
 
   const loadConversation = async (id: string) => {
-    const response: any = await api.get(`/conversations/${id}`)
-    setSelected(response.data)
+    try {
+      const response: any = await api.get(`/conversations/${id}`)
+      setSelected(response.data)
+    } catch (err) {
+      console.error('Failed to load conversation:', err)
+    }
   }
   const loadInbox = async () => {
     if (!businessId) return
-    const response: any = await api.get(`/conversations/business/${businessId}`)
-    const conversations = response.data?.data || []
-    setItems(conversations)
-    if (selected && conversations.some((item: Conversation) => item.id === selected.id)) await loadConversation(selected.id)
+    try {
+      const response: any = await api.get(`/conversations/business/${businessId}`)
+      const conversations = response.data?.data || []
+      setItems(conversations)
+      if (selected && conversations.some((item: Conversation) => item.id === selected.id)) {
+        await loadConversation(selected.id)
+      }
+    } catch (err) {
+      console.error('Failed to load inbox:', err)
+    }
   }
-  useInboxEvents(businessId, () => { void loadInbox() })
+
+  useInboxEvents(businessId, () => {
+    if (inboxDebounceRef.current) clearTimeout(inboxDebounceRef.current)
+    inboxDebounceRef.current = setTimeout(() => {
+      void loadInbox()
+    }, 250)
+  })
+
   useEffect(() => {
     const load = async () => {
       if (!businessId) { if (!businessLoading) setLoading(false); return }
@@ -48,13 +66,28 @@ export default function ConversationsPage() {
   const toggleTakeover = async () => {
     if (!selected) return
     const enabled = !selected.isHumanTakeover
-    await api.patch(`/conversations/${selected.id}/takeover`, { enabled })
     setSelected({ ...selected, isHumanTakeover: enabled })
     setItems((current) => current.map((item) => item.id === selected.id ? { ...item, isHumanTakeover: enabled } : item))
+    await api.patch(`/conversations/${selected.id}/takeover`, { enabled })
   }
   const sendReply = async (event: FormEvent) => {
-    event.preventDefault(); if (!selected || !reply.trim()) return; setSending(true)
-    try { await api.post(`/conversations/${selected.id}/reply`, { message: reply }); setReply(''); await loadConversation(selected.id) } finally { setSending(false) }
+    event.preventDefault(); if (!selected || !reply.trim() || sending) return
+    const text = reply.trim()
+    setSending(true)
+    setReply('')
+    const tempMsg: any = {
+      id: `temp-${Date.now()}`,
+      role: 'assistant',
+      content: text,
+      deliveryStatus: 'sent',
+      createdAt: new Date().toISOString(),
+      failureReason: null,
+    }
+    setSelected((prev) => prev ? { ...prev, isHumanTakeover: true, messageHistory: [...prev.messageHistory, tempMsg] } : null)
+    try {
+      await api.post(`/conversations/${selected.id}/reply`, { message: text })
+      await loadConversation(selected.id)
+    } finally { setSending(false) }
   }
 
   const filtered = items.filter((item) => {

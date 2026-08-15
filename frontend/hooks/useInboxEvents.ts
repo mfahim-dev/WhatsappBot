@@ -32,10 +32,22 @@ export function useInboxEvents(
     const eventUrl = `${base}/events/${businessId}`
     const source = new EventSource(eventUrl, { withCredentials: true })
 
+    let lastEventKey = ''
+    let lastEventTime = 0
+
     const dispatch = (raw: string) => {
       try {
         const parsed = JSON.parse(raw) as InboxEventPayload
         if (!parsed || !parsed.type || parsed.type === 'connected') return
+
+        // Deduplicate events that arrive via both onmessage and addEventListener within 100ms
+        const eventKey = `${parsed.type}:${JSON.stringify(parsed.data || {})}`
+        const now = Date.now()
+        if (eventKey === lastEventKey && now - lastEventTime < 150) {
+          return
+        }
+        lastEventKey = eventKey
+        lastEventTime = now
 
         const handler = handlerRef.current
         if (!handler) return
