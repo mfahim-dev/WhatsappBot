@@ -6,11 +6,34 @@ import { ApiResponse, PaginatedResponse } from '../types/index.js';
 import { PAGINATION } from '../config/constants.js';
 import { whatsappService } from '../services/whatsapp.service.js';
 import { AuthenticationError, AuthorizationError, NotFoundError, ValidationError } from '../utils/errors.js';
+import { createLeadStatusCounts, isLeadStatus, parseLeadUpdate } from '../services/leadWorkflow.js';
+import { publishBusinessEvent, subscribeToBusiness } from '../services/realtime.js';
 
 const router = Router();
 
 // All routes require authentication
 router.use(authMiddleware);
+
+router.get(
+  '/business/:businessId/events',
+  asyncHandler(async (req: Request, res: Response) => {
+    if (!req.user) throw new AuthenticationError();
+    const business = await prisma.business.findFirst({
+      where: { id: req.params.businessId, userId: req.user.userId },
+      select: { id: true },
+    });
+    if (!business) throw new AuthorizationError();
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders();
+    res.write(`event: connected\ndata: ${JSON.stringify({ businessId: business.id })}\n\n`);
+    const unsubscribe = subscribeToBusiness(business.id, res);
+    const heartbeat = setInterval(() => res.write(': heartbeat\n\n'), 25_000);
+    req.on('close', () => { clearInterval(heartbeat); unsubscribe(); });
+  })
+);
 
 // GET: List conversations for a business
 router.get(
@@ -35,12 +58,24 @@ router.get(
 
     if (!business) throw new AuthorizationError();
 
-    const total = await prisma.conversation.count({
-      where: { businessId },
-    });
+    const search = String(req.query.search || '').trim().slice(0, 120);
+    const view = String(req.query.view || 'all');
+    const where = {
+      businessId,
+      ...(search ? {
+        OR: [
+          { customerName: { contains: search, mode: 'insensitive' as const } },
+          { customerPhoneNumber: { contains: search } },
+        ],
+      } : {}),
+      ...(view === 'leads' ? { appointmentRequested: true } : {}),
+      ...(view === 'takeover' ? { isHumanTakeover: true } : {}),
+    };
+
+    const total = await prisma.conversation.count({ where });
 
     const conversations = await prisma.conversation.findMany({
-      where: { businessId },
+      where,
       include: {
         messageHistory: {
           orderBy: { createdAt: 'desc' },
@@ -79,12 +114,64 @@ router.get(
     });
     if (!business) throw new NotFoundError('Business');
 
-    const leads = await prisma.lead.findMany({
-      where: { businessId: business.id },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
+    const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || '50'), 10) || 50));
+    const status = String(req.query.status || 'all');
+    const search = String(req.query.search || '').trim().slice(0, 120);
+    if (status !== 'all' && !isLeadStatus(status)) {
+      throw new ValidationError('Invalid lead status filter', { field: 'status' });
+    }
+    const where = {
+      businessId: business.id,
+      ...(status !== 'all' ? { status } : {}),
+      ...(search ? {
+        OR: [
+          { customerName: { contains: search, mode: 'insensitive' as const } },
+          { customerPhone: { contains: search } },
+          { requestedService: { contains: search, mode: 'insensitive' as const } },
+          { notes: { contains: search, mode: 'insensitive' as const } },
+        ],
+      } : {}),
+    };
+    const [leads, total, allStatuses] = await prisma.$transaction([
+      prisma.lead.findMany({ where, orderBy: { updatedAt: 'desc' }, skip: (page - 1) * limit, take: limit }),
+      prisma.lead.count({ where }),
+      prisma.lead.findMany({ where: { businessId: business.id }, select: { status: true } }),
+    ]);
+    res.json({
+      success: true,
+      data: {
+        data: leads,
+        stats: createLeadStatusCounts(allStatuses.map((lead) => lead.status)),
+        pagination: { total, page, limit, pages: Math.ceil(total / limit) },
+      },
+      timestamp: new Date().toISOString(),
     });
-    res.json({ success: true, data: leads, timestamp: new Date().toISOString() });
+  })
+);
+
+router.patch(
+  '/leads/:leadId',
+  asyncHandler(async (req: Request, res: Response) => {
+    if (!req.user) throw new AuthenticationError();
+    const lead = await prisma.lead.findFirst({
+      where: { id: req.params.leadId, business: { userId: req.user.userId } },
+    });
+    if (!lead) throw new NotFoundError('Lead');
+
+    const data = parseLeadUpdate(req.body || {});
+    const updated = await prisma.$transaction(async (transaction) => {
+      const result = await transaction.lead.update({ where: { id: lead.id }, data });
+      if (lead.conversationId && data.status) {
+        await transaction.conversation.update({
+          where: { id: lead.conversationId },
+          data: { leadStatus: data.status },
+        });
+      }
+      return result;
+    });
+    publishBusinessEvent({ type: 'lead.updated', businessId: lead.businessId, data: { leadId: lead.id } });
+    res.json({ success: true, data: updated, timestamp: new Date().toISOString() });
   })
 );
 
@@ -151,24 +238,34 @@ router.post(
     });
     if (!conversation) throw new NotFoundError('Conversation');
 
-    const whatsappMessageId = await whatsappService.sendMessage(
-      conversation.businessId,
-      conversation.customerPhoneNumber,
-      message
-    );
+    const isSimulator = conversation.customerPhoneNumber === 'simulator-customer';
+    const whatsappMessageId = isSimulator
+      ? undefined
+      : await whatsappService.sendMessage(
+          conversation.businessId,
+          conversation.customerPhoneNumber,
+          message
+        );
     const saved = await prisma.message.create({
       data: {
         conversationId: conversation.id,
         role: 'assistant',
         content: message,
         whatsappMessageId,
+        deliveryStatus: isSimulator ? 'sent' : 'sent',
+        statusUpdatedAt: new Date(),
       },
     });
     await prisma.conversation.update({
       where: { id: conversation.id },
       data: { isHumanTakeover: true, lastMessageAt: new Date() },
     });
-    res.status(201).json({ success: true, data: saved, timestamp: new Date().toISOString() });
+    publishBusinessEvent({ type: 'conversation.updated', businessId: conversation.businessId, data: { conversationId: conversation.id } });
+    res.status(201).json({
+      success: true,
+      data: { ...saved, deliveryMode: isSimulator ? 'simulator' : 'whatsapp' },
+      timestamp: new Date().toISOString(),
+    });
   })
 );
 

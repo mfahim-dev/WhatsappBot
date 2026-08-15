@@ -10,6 +10,9 @@ import { QUEUE_NAMES, JOB_PRIORITIES } from '../config/constants.js';
 import { verifyWhatsAppWebhook } from '../middleware/verifyWhatsApp.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { AuthorizationError } from '../utils/errors.js';
+import { webhookRateLimit } from '../middleware/rateLimits.js';
+import { getStatusFailureReason, shouldApplyMessageStatus } from '../services/messageStatus.js';
+import { publishBusinessEvent } from '../services/realtime.js';
 
 const router = Router();
 
@@ -26,6 +29,7 @@ async function getMessageQueue() {
 // GET: Webhook verification
 router.get(
   '/webhook',
+  webhookRateLimit,
   verifyWhatsAppWebhook,
   asyncHandler(async (req: Request, res: Response) => {
     res.status(200).send(req.query['hub.challenge']);
@@ -35,6 +39,7 @@ router.get(
 // POST: Receive messages from WhatsApp
 router.post(
   '/webhook',
+  webhookRateLimit,
   verifyWhatsAppWebhook,
   asyncHandler(async (req: Request, res: Response) => {
     // IMPORTANT: WhatsApp webhooks timeout at 30 seconds
@@ -46,6 +51,32 @@ router.post(
     res.status(200).json({ received: true });
 
     try {
+      const value = payload?.entry?.[0]?.changes?.[0]?.value;
+      const statuses = value?.statuses || [];
+      if (statuses.length > 0) {
+        for (const status of statuses) {
+          const existing = await prisma.message.findUnique({
+            where: { whatsappMessageId: status.id },
+            include: { conversation: { select: { businessId: true } } },
+          });
+          if (!existing || !shouldApplyMessageStatus(existing.deliveryStatus, status.status)) continue;
+          await prisma.message.update({
+            where: { id: existing.id },
+            data: {
+              deliveryStatus: status.status,
+              statusUpdatedAt: status.timestamp ? new Date(Number(status.timestamp) * 1000) : new Date(),
+              failureReason: getStatusFailureReason(status),
+            },
+          });
+          publishBusinessEvent({
+            type: 'message.status',
+            businessId: existing.conversation.businessId,
+            data: { messageId: existing.id, status: status.status },
+          });
+        }
+        return;
+      }
+
       // Parse webhook
       const message = whatsappService.parseWebhookPayload(payload);
 
@@ -82,6 +113,7 @@ router.post(
       );
 
       logger.info(`Message queued for business ${business.id}`);
+      publishBusinessEvent({ type: 'conversation.updated', businessId: business.id });
     } catch (error) {
       logger.error('Webhook error:', error);
       // Still return 200 to acknowledge, error handling is async

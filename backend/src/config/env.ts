@@ -24,6 +24,7 @@ export const env = {
   // Auth
   JWT_SECRET: process.env.JWT_SECRET!,
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
+  ENCRYPTION_SECRET: process.env.ENCRYPTION_SECRET!,
 
   // Stripe
   STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY!,
@@ -35,10 +36,15 @@ export const env = {
 const required = [
   'DATABASE_URL',
   'JWT_SECRET',
+  'ENCRYPTION_SECRET',
 ];
 
 const missing = required.filter((key) => !process.env[key]);
 
 if (missing.length > 0) {
   throw new Error(`Missing required env vars: ${missing.join(', ')}`);
+}
+
+if (process.env.JWT_SECRET === process.env.ENCRYPTION_SECRET) {
+  throw new Error('ENCRYPTION_SECRET must be different from JWT_SECRET');
 }

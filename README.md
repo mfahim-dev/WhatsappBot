@@ -13,6 +13,14 @@ The local application foundation is working:
 - six-step guided onboarding with validation, saved progress, review, and readiness tracking
 - English, Urdu, and Roman Urdu response modes
 - conversation inbox and human takeover
+- searchable customer inbox with lead and takeover filters
+- lead pipeline with new, contacted, qualified, won, and lost stages
+- editable customer, requested-service, preferred-time, and staff notes fields
+- live inbox and lead updates over authenticated Server-Sent Events
+- WhatsApp sent, delivered, read, and failed receipt tracking
+- CSV export for filtered lead lists
+- structured service, price, and FAQ builder alongside free-form policies
+- active-business switching for multi-clinic and multi-branch owners
 - dashboard-based assistant simulator with persistent test conversations
 - safe preview responses when an Anthropic key is not configured
 - multilingual preview intent handling and clinic safety escalation
@@ -81,10 +89,15 @@ Edit `backend/.env.local` and configure at least:
 DATABASE_URL="postgresql://...neon.tech/neondb?sslmode=require"
 REDIS_URL="rediss://default:YOUR_UPSTASH_PASSWORD@YOUR_ENDPOINT.upstash.io:6379"
 JWT_SECRET="PASTE_THE_RANDOM_VALUE_HERE"
+ENCRYPTION_SECRET="PASTE_A_SECOND_DIFFERENT_RANDOM_VALUE_HERE"
 FRONTEND_URL="http://localhost:3000"
 ```
 
 Copy the complete Upstash TCP connection URL using the console's copy button. Do not copy masked asterisks, the REST URL, or the REST token. Never commit `.env.local` or paste credentials into issues, documentation, or chat.
+
+Generate `JWT_SECRET` and `ENCRYPTION_SECRET` separately with `openssl rand -hex 32`. The JWT secret signs login sessions; the encryption secret protects stored WhatsApp access tokens. Do not reuse one value for both purposes. Authentication is delivered through an `httpOnly`, `SameSite=Lax` cookie and is marked `Secure` in production.
+
+When upgrading an existing installation, keep the current `JWT_SECRET`, add `ENCRYPTION_SECRET`, and start the backend once. Startup migrates legacy `enc:v1` WhatsApp tokens to `enc:v2`. Rotate `JWT_SECRET` only after that migration has completed.
 
 Anthropic, Meta, and billing variables may remain empty until those integrations are tested.
 
@@ -149,8 +162,12 @@ npm run build
 cd ../frontend
 npm run type-check
 npm run lint
+npm test
+npm run test:e2e
 npm run build
 ```
+
+The backend suite covers authentication cookies and session lifecycle, protected business CRUD, exact Meta webhook signature verification, lead workflows, message status updates, and the extracted BullMQ message processor. The frontend Vitest suite covers authentication UI behavior and active-business persistence. Playwright runs the critical onboarding, assistant simulator, and lead-stage update journeys in Chrome with isolated API fixtures, so it does not modify Neon or Upstash data.
 
 ## Test Assistant simulator
 

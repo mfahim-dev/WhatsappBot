@@ -2,7 +2,6 @@
 
 import { useRouter } from 'next/navigation'
 import api from '@/lib/api'
-import { setToken } from '@/lib/auth'
 import AuthForm from '@/components/auth/AuthForm'
 
 export default function LoginPage() {
@@ -10,8 +9,7 @@ export default function LoginPage() {
 
   const handleSubmit = async (formData: Record<string, string>) => {
     try {
-      const response = await api.post('/auth/login', formData)
-      setToken(response.data.token)
+      await api.post('/auth/login', formData)
       router.push('/dashboard')
     } catch (err: any) {
       throw new Error(err.error?.message || 'Login failed')

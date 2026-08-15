@@ -3,12 +3,13 @@
 import { useEffect, useState } from 'react'
 import { Check, MessageCircle, Receipt, Sparkles } from 'lucide-react'
 import api from '@/lib/api'
-
-type Billing = { subscription: { status: string }; usage: { messagesUsedThisMonth: number; monthlyMessageLimit: number; percentageUsed: number }; billingCycleStart: string }
+import type { BillingInfo } from '@shared/types'
+import { useBusinessSelection } from '@/hooks/useBusinessSelection'
 
 export default function BillingPage() {
-  const [billing, setBilling] = useState<Billing | null>(null)
-  useEffect(() => { (async () => { const businesses: any = await api.get('/businesses'); const id = businesses.data?.[0]?.id; if (id) { const response: any = await api.get(`/billing/${id}/info`); setBilling(response.data) } })().catch(() => undefined) }, [])
+  const [billing, setBilling] = useState<BillingInfo | null>(null)
+  const { businessId } = useBusinessSelection()
+  useEffect(() => { if (businessId) api.get(`/billing/${businessId}/info`).then((response: any) => setBilling(response.data)).catch(() => undefined) }, [businessId])
   const used = billing?.usage.messagesUsedThisMonth || 0
   const limit = billing?.usage.monthlyMessageLimit || 100
   const percentage = Math.min(100, billing?.usage.percentageUsed || 0)

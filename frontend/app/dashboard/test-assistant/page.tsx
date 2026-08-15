@@ -4,17 +4,19 @@ import { FormEvent, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Bot, CircleDollarSign, FlaskConical, RotateCcw, Send, ShieldCheck, Sparkles, UserRound } from 'lucide-react'
 import api from '@/lib/api'
+import type { AiProviderStatus, Message, PublicBusiness } from '@shared/types'
+import { useBusinessSelection } from '@/hooks/useBusinessSelection'
 
-type Business = { id: string; name: string; assistantName: string }
-type Message = { id: string; role: 'user' | 'assistant'; content: string }
-type AiStatus = { mode: 'ai' | 'preview'; provider: string; model: string | null; inputUsdPerMillionTokens: number | null; outputUsdPerMillionTokens: number | null; currentApiCostUsd: number | null }
+type SimulatorBusiness = Pick<PublicBusiness, 'id' | 'name' | 'assistantName'>
+type SimulatorMessage = Pick<Message, 'id' | 'role' | 'content'>
 
 export default function TestAssistantPage() {
-  const [business, setBusiness] = useState<Business | null>(null)
+  const { business: selectedBusiness, businessId } = useBusinessSelection()
+  const [business, setBusiness] = useState<SimulatorBusiness | null>(null)
   const [conversationId, setConversationId] = useState('')
-  const [messages, setMessages] = useState<Message[]>([])
+  const [messages, setMessages] = useState<SimulatorMessage[]>([])
   const [message, setMessage] = useState('')
-  const [aiStatus, setAiStatus] = useState<AiStatus | null>(null)
+  const [aiStatus, setAiStatus] = useState<AiProviderStatus | null>(null)
   const [mode, setMode] = useState<'ai' | 'preview' | 'handoff' | ''>('')
   const [sending, setSending] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -23,9 +25,10 @@ export default function TestAssistantPage() {
 
   useEffect(() => {
     const load = async () => {
-      const [businesses, status]: any[] = await Promise.all([api.get('/businesses'), api.get('/simulator/status')])
+      if (!businessId || !selectedBusiness) return
+      const status: any = await api.get('/simulator/status')
       setAiStatus(status.data)
-      const selected = businesses.data?.[0] || null
+      const selected = selectedBusiness
       setBusiness(selected)
       if (!selected) return
       const conversations: any = await api.get(`/conversations/business/${selected.id}`)
@@ -37,7 +40,7 @@ export default function TestAssistantPage() {
       }
     }
     load().catch(() => setError('The test assistant could not be loaded.')).finally(() => setLoading(false))
-  }, [])
+  }, [businessId, selectedBusiness])
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages])
 
@@ -46,7 +49,7 @@ export default function TestAssistantPage() {
     const text = message.trim()
     if (!business || !text || sending) return
     setSending(true); setError(''); setMessage('')
-    const temporary: Message = { id: `temp-${Date.now()}`, role: 'user', content: text }
+    const temporary: SimulatorMessage = { id: `temp-${Date.now()}`, role: 'user', content: text }
     setMessages((current) => [...current, temporary])
     try {
       const response: any = await api.post('/simulator/message', { businessId: business.id, message: text })

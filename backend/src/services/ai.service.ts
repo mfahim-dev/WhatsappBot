@@ -8,6 +8,41 @@ import { env } from '../config/env.js';
 import { estimateClaudeCost } from './aiPricing.js';
 import { evaluatePreviewResponse, PreviewBusiness } from './previewEngine.js';
 
+export function formatStructuredKnowledge(knowledge: unknown): string {
+  if (!knowledge || typeof knowledge !== 'object') return '';
+  const parsed = knowledge as {
+    services?: Array<{ name?: string; price?: string; description?: string }>;
+    faqs?: Array<{ question?: string; answer?: string }>;
+  };
+  const parts: string[] = [];
+
+  if (Array.isArray(parsed.services) && parsed.services.length > 0) {
+    const validServices = parsed.services.filter((s) => s?.name && typeof s.name === 'string' && s.name.trim().length > 0);
+    if (validServices.length > 0) {
+      const lines = validServices.map((s) => {
+        const name = s.name!.trim();
+        const price = s.price && typeof s.price === 'string' && s.price.trim() ? ` - Price: ${s.price.trim()}` : '';
+        const desc = s.description && typeof s.description === 'string' && s.description.trim() ? ` (${s.description.trim()})` : '';
+        return `- ${name}${price}${desc}`;
+      });
+      parts.push(`Approved Services & Pricing:\n${lines.join('\n')}`);
+    }
+  }
+
+  if (Array.isArray(parsed.faqs) && parsed.faqs.length > 0) {
+    const validFaqs = parsed.faqs.filter((f) =>
+      f?.question && typeof f.question === 'string' && f.question.trim().length > 0 &&
+      f?.answer && typeof f.answer === 'string' && f.answer.trim().length > 0
+    );
+    if (validFaqs.length > 0) {
+      const lines = validFaqs.map((f) => `Q: ${f.question!.trim()}\nA: ${f.answer!.trim()}`);
+      parts.push(`Frequently Asked Questions:\n${lines.join('\n\n')}`);
+    }
+  }
+
+  return parts.length > 0 ? `\n\n${parts.join('\n\n')}` : '';
+}
+
 export class AIService {
   generatePreviewResult(business: PreviewBusiness, userMessage: string) {
     return evaluatePreviewResponse(business, userMessage);
@@ -84,7 +119,8 @@ export class AIService {
     const customInstructions = business.systemPrompt
       ? `\n\nBusiness-specific instructions:\n${business.systemPrompt}`
       : '';
-    const businessKnowledge = `\n\nVerified business information:\nBusiness: ${business.name}\nBusiness type: ${business.industry}\nDescription: ${business.description || 'Not supplied'}\nAddress: ${business.address || 'Not supplied'}\nOpening hours: ${business.openingHours || 'Not supplied'}\nLead, order, or booking instructions: ${business.bookingInstructions || 'Ask for the customer details needed for staff to follow up.'}\nEscalation contact: ${business.emergencyContact || 'Not supplied'}\nKnowledge base:\n${business.knowledgeBase || 'No additional information supplied.'}`;
+    const structured = formatStructuredKnowledge(business.structuredKnowledge);
+    const businessKnowledge = `\n\nVerified business information:\nBusiness: ${business.name}\nBusiness type: ${business.industry}\nDescription: ${business.description || 'Not supplied'}\nAddress: ${business.address || 'Not supplied'}\nOpening hours: ${business.openingHours || 'Not supplied'}\nLead, order, or booking instructions: ${business.bookingInstructions || 'Ask for the customer details needed for staff to follow up.'}\nEscalation contact: ${business.emergencyContact || 'Not supplied'}\nKnowledge base:\n${business.knowledgeBase || 'No additional information supplied.'}${structured}`;
 
     return `${basePrompt}${customInstructions}${businessKnowledge}`;
   }

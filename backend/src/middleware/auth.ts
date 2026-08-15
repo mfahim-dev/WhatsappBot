@@ -3,6 +3,7 @@ import jwt, { SignOptions } from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { AuthenticationError } from '../utils/errors.js';
 import { AuthPayload } from '../types/index.js';
+import { AUTH_COOKIE_NAME, readCookie } from '../utils/authCookie.js';
 
 declare global {
   namespace Express {
@@ -13,10 +14,10 @@ declare global {
 }
 
 export function authMiddleware(req: Request, res: Response, next: NextFunction) {
-  const token = req.headers.authorization?.split(' ')[1];
+  const token = readCookie(req.headers.cookie, AUTH_COOKIE_NAME);
 
   if (!token) {
-    throw new AuthenticationError('No token provided');
+    throw new AuthenticationError('No authenticated session');
   }
 
   try {

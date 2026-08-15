@@ -51,6 +51,7 @@ model Business {
   // AI Configuration
   systemPrompt          String   @default("") @db.Text
   knowledgeBase         String   @default("") @db.Text
+  structuredKnowledge   Json?
   assistantName         String   @default("Business Assistant")
   welcomeMessage        String   @default("Thank you for contacting us. How can we help you today?") @db.Text
   language              String   @default("english")
@@ -127,6 +128,9 @@ model Message {
   
   // Metadata
   whatsappMessageId String? @unique
+  deliveryStatus    String   @default("received")
+  statusUpdatedAt   DateTime?
+  failureReason     String?  @db.Text
   
   // Timestamps
   createdAt      DateTime @default(now())

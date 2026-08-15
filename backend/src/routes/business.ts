@@ -5,6 +5,11 @@ import { businessService } from '../services/business.service.js';
 import { ApiResponse } from '../types/index.js';
 import { AuthenticationError } from '../utils/errors.js';
 
+type BusinessService = Pick<typeof businessService,
+  'createBusiness' | 'getBusinessesByUserId' | 'getBusinessById' | 'updateBusiness' | 'toPublicBusiness'
+>;
+
+export function createBusinessRouter(service: BusinessService = businessService) {
 const router = Router();
 
 // All routes require authentication
@@ -16,11 +21,11 @@ router.post(
   asyncHandler(async (req: Request, res: Response) => {
     if (!req.user) throw new AuthenticationError();
 
-    const business = await businessService.createBusiness(req.user.userId, req.body);
+    const business = await service.createBusiness(req.user.userId, req.body);
 
     const response: ApiResponse = {
       success: true,
-      data: businessService.toPublicBusiness(business),
+      data: service.toPublicBusiness(business),
       timestamp: new Date().toISOString(),
     };
 
@@ -34,7 +39,7 @@ router.get(
   asyncHandler(async (req: Request, res: Response) => {
     if (!req.user) throw new AuthenticationError();
 
-    const businesses = await businessService.getBusinessesByUserId(
+    const businesses = await service.getBusinessesByUserId(
       req.user.userId
     );
 
@@ -54,14 +59,14 @@ router.get(
   asyncHandler(async (req: Request, res: Response) => {
     if (!req.user) throw new AuthenticationError();
 
-    const business = await businessService.getBusinessById(
+    const business = await service.getBusinessById(
       req.params.businessId,
       req.user.userId
     );
 
     const response: ApiResponse = {
       success: true,
-      data: businessService.toPublicBusiness(business),
+      data: service.toPublicBusiness(business),
       timestamp: new Date().toISOString(),
     };
 
@@ -75,7 +80,7 @@ router.patch(
   asyncHandler(async (req: Request, res: Response) => {
     if (!req.user) throw new AuthenticationError();
 
-    const business = await businessService.updateBusiness(
+    const business = await service.updateBusiness(
       req.params.businessId,
       req.user.userId,
       req.body
@@ -83,7 +88,7 @@ router.patch(
 
     const response: ApiResponse = {
       success: true,
-      data: businessService.toPublicBusiness(business),
+      data: service.toPublicBusiness(business),
       timestamp: new Date().toISOString(),
     };
 
@@ -91,4 +96,7 @@ router.patch(
   })
 );
 
-export default router;
+return router;
+}
+
+export default createBusinessRouter();

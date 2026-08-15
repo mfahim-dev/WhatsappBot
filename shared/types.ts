@@ -1,47 +1,192 @@
-// Shared TypeScript types for frontend
+// API-facing contracts shared by the frontend and backend. DateTime fields are
+// serialized as ISO strings over HTTP. Nullable Prisma fields remain nullable.
+
+export type ISODateString = string
+export type MessageRole = 'user' | 'assistant'
+export type LeadStatus = 'new' | 'contacted' | 'qualified' | 'won' | 'lost'
+export type AssistantLanguage = 'english' | 'urdu' | 'roman_urdu'
+export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
+export type MessageDeliveryStatus = 'pending' | 'sent' | 'delivered' | 'read' | 'failed' | 'received'
+
+export interface KnowledgeService {
+  name: string
+  price: string
+  description: string
+}
+
+export interface KnowledgeFaq {
+  question: string
+  answer: string
+}
+
+export interface StructuredKnowledge {
+  services: KnowledgeService[]
+  faqs: KnowledgeFaq[]
+}
 
 export interface User {
   id: string
   email: string
   fullName: string
-  phone?: string
+  phone: string | null
+  createdAt: ISODateString
+  updatedAt: ISODateString
 }
 
+/** Complete persistence shape. Do not return whatsappAccessToken to clients. */
 export interface Business {
   id: string
+  userId: string
   name: string
+  description: string | null
   industry: string
-  description?: string
-  whatsappPhoneNumber: string
-  whatsappBusinessId: string
+  address: string | null
+  openingHours: string | null
+  bookingInstructions: string | null
+  emergencyContact: string | null
+  whatsappPhoneNumber: string | null
+  whatsappPhoneNumberId: string | null
+  whatsappBusinessId: string | null
+  whatsappAccessToken: string | null
   systemPrompt: string
-  language: string
+  knowledgeBase: string
+  structuredKnowledge: StructuredKnowledge | null
+  assistantName: string
+  welcomeMessage: string
+  language: AssistantLanguage | string
+  isBotPaused: boolean
+  stripeCustomerId: string | null
   subscriptionStatus: string
-  subscriptionPlanId?: string
+  subscriptionPlanId: string | null
   monthlyMessageLimit: number
   messagesUsedThisMonth: number
+  billingCycleStart: ISODateString
   isActive: boolean
+  createdAt: ISODateString
+  updatedAt: ISODateString
+}
+
+export type PublicBusiness = Omit<Business, 'whatsappAccessToken'> & {
+  setupCompletion: number
+  _count?: { conversations: number; leads: number }
+}
+
+export type BusinessDashboardSummary = Pick<PublicBusiness,
+  'id' | 'name' | 'industry' | 'assistantName' | 'whatsappPhoneNumber' | 'isBotPaused' |
+  'messagesUsedThisMonth' | 'monthlyMessageLimit' | 'setupCompletion'
+> & { _count: { conversations: number; leads: number } }
+
+export type BusinessConfigurationInput = {
+  name: string
+  industry: string
+  description: string
+  address: string
+  openingHours: string
+  bookingInstructions: string
+  emergencyContact: string
+  knowledgeBase: string
+  structuredKnowledge: StructuredKnowledge
+  systemPrompt: string
+  assistantName: string
+  welcomeMessage: string
+  language: AssistantLanguage | string
+  whatsappPhoneNumber: string
+  whatsappPhoneNumberId: string
+  whatsappBusinessId: string
+  whatsappAccessToken: string
+  isBotPaused: boolean
 }
 
 export interface Message {
   id: string
   conversationId: string
-  role: 'user' | 'assistant'
+  role: MessageRole
   content: string
-  mediaUrl?: string
-  mediaType?: string
   tokens: number
-  createdAt: string
+  mediaUrl: string | null
+  mediaType: string | null
+  whatsappMessageId: string | null
+  deliveryStatus: MessageDeliveryStatus | string
+  statusUpdatedAt: ISODateString | null
+  failureReason: string | null
+  createdAt: ISODateString
 }
 
 export interface Conversation {
   id: string
   businessId: string
+  userId: string
   customerPhoneNumber: string
-  customerName?: string
+  customerName: string | null
   messageHistory: Message[]
-  lastMessageAt: string
+  lastMessageAt: ISODateString
   isActive: boolean
+  isHumanTakeover: boolean
+  appointmentRequested: boolean
+  leadStatus: string
+  createdAt: ISODateString
+  updatedAt: ISODateString
+}
+
+export interface Lead {
+  id: string
+  businessId: string
+  conversationId: string | null
+  customerName: string | null
+  customerPhone: string
+  requestedService: string | null
+  preferredTime: string | null
+  status: LeadStatus
+  notes: string | null
+  createdAt: ISODateString
+  updatedAt: ISODateString
+}
+
+export type LeadStats = Record<LeadStatus | 'total' | 'open', number>
+
+export interface WebhookEvent {
+  id: string
+  businessId: string
+  eventType: string
+  payload: JsonValue
+  processed: boolean
+  error: string | null
+  createdAt: ISODateString
+}
+
+export interface Payment {
+  id: string
+  businessId: string
+  stripePaymentId: string
+  amount: number
+  currency: string
+  status: string
+  createdAt: ISODateString
+  updatedAt: ISODateString
+}
+
+export interface BillingInfo {
+  subscription: { status: string }
+  usage: {
+    messagesUsedThisMonth: number
+    monthlyMessageLimit: number
+    percentageUsed: number
+  }
+  billingCycleStart: ISODateString
+}
+
+export interface AiProviderStatus {
+  mode: 'ai' | 'preview'
+  provider: string
+  model: string | null
+  inputUsdPerMillionTokens: number | null
+  outputUsdPerMillionTokens: number | null
+  currentApiCostUsd: number | null
+}
+
+export interface PaginatedResponse<T> {
+  data: T[]
+  pagination: { total: number; page: number; limit: number; pages: number }
 }
 
 export interface ApiResponse<T = unknown> {

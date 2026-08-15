@@ -19,6 +19,7 @@ export class BusinessService {
       whatsappBusinessId?: string;
       whatsappAccessToken?: string;
       knowledgeBase?: string;
+      structuredKnowledge?: unknown;
       assistantName?: string;
       welcomeMessage?: string;
       language?: string;
@@ -51,6 +52,7 @@ export class BusinessService {
         whatsappBusinessId: input.whatsappBusinessId || null,
         whatsappAccessToken: input.whatsappAccessToken ? encryptSecret(input.whatsappAccessToken) : null,
         knowledgeBase: input.knowledgeBase || '',
+        structuredKnowledge: input.structuredKnowledge as any,
         assistantName: input.assistantName || 'Business Assistant',
         welcomeMessage: input.welcomeMessage || 'Thank you for contacting us. How can we help you today?',
         industry: input.industry || 'other',
@@ -96,6 +98,7 @@ export class BusinessService {
         openingHours: true,
         description: true,
         knowledgeBase: true,
+        structuredKnowledge: true,
         bookingInstructions: true,
         assistantName: true,
         welcomeMessage: true,
@@ -126,6 +129,7 @@ export class BusinessService {
       bookingInstructions?: string;
       emergencyContact?: string;
       knowledgeBase?: string;
+      structuredKnowledge?: unknown;
       assistantName?: string;
       welcomeMessage?: string;
       isBotPaused?: boolean;
@@ -156,6 +160,7 @@ export class BusinessService {
       bookingInstructions: updates.bookingInstructions,
       emergencyContact: updates.emergencyContact,
       knowledgeBase: updates.knowledgeBase,
+      structuredKnowledge: updates.structuredKnowledge as any,
       assistantName: updates.assistantName,
       welcomeMessage: updates.welcomeMessage,
       isBotPaused: updates.isBotPaused,

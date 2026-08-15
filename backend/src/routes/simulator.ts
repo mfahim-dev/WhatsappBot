@@ -7,6 +7,7 @@ import { env } from '../config/env.js';
 import { AuthenticationError, NotFoundError, ValidationError } from '../utils/errors.js';
 import { getClaudeRates } from '../services/aiPricing.js';
 import { pausedResponse } from '../services/previewEngine.js';
+import { publishBusinessEvent } from '../services/realtime.js';
 
 const router = Router();
 const SIMULATOR_PHONE = 'simulator-customer';
@@ -78,6 +79,7 @@ router.post(
           notes: text,
         },
       });
+      publishBusinessEvent({ type: 'lead.updated', businessId, data: { conversationId: conversation.id } });
     }
 
     const history = await prisma.message.findMany({
@@ -122,6 +124,7 @@ router.post(
         isHumanTakeover: handedOff,
       },
     });
+    publishBusinessEvent({ type: 'conversation.updated', businessId, data: { conversationId: conversation.id } });
 
     res.status(201).json({
       success: true,
@@ -160,6 +163,7 @@ router.delete(
       await prisma.lead.deleteMany({ where: { conversationId: conversation.id } });
       await prisma.conversation.delete({ where: { id: conversation.id } });
     }
+    publishBusinessEvent({ type: 'conversation.updated', businessId: business.id });
 
     res.json({ success: true, data: { reset: true }, timestamp: new Date().toISOString() });
   })

@@ -3,16 +3,17 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { Bot, CalendarCheck, MessageCircle, PauseCircle, PlayCircle, Search, Send, UserRound } from 'lucide-react'
 import api from '@/lib/api'
-
-type Message = { id: string; role: 'user' | 'assistant'; content: string; createdAt: string }
-type Conversation = { id: string; customerPhoneNumber: string; customerName?: string; lastMessageAt: string; isHumanTakeover: boolean; appointmentRequested: boolean; messageHistory: Message[] }
+import type { Conversation } from '@shared/types'
+import { useBusinessSelection } from '@/hooks/useBusinessSelection'
+import { useBusinessEvents } from '@/hooks/useBusinessEvents'
 
 export default function ConversationsPage() {
-  const [businessId, setBusinessId] = useState('')
+  const { businessId, loading: businessLoading } = useBusinessSelection()
   const [items, setItems] = useState<Conversation[]>([])
   const [selected, setSelected] = useState<Conversation | null>(null)
   const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState('')
+  const [view, setView] = useState<'all' | 'leads' | 'takeover'>('all')
   const [reply, setReply] = useState('')
   const [sending, setSending] = useState(false)
 
@@ -20,20 +21,27 @@ export default function ConversationsPage() {
     const response: any = await api.get(`/conversations/${id}`)
     setSelected(response.data)
   }
+  const loadInbox = async () => {
+    if (!businessId) return
+    const response: any = await api.get(`/conversations/business/${businessId}`)
+    const conversations = response.data?.data || []
+    setItems(conversations)
+    if (selected && conversations.some((item: Conversation) => item.id === selected.id)) await loadConversation(selected.id)
+  }
+  useBusinessEvents(businessId, () => { void loadInbox() })
   useEffect(() => {
     const load = async () => {
-      const businesses: any = await api.get('/businesses')
-      const id = businesses.data?.[0]?.id
-      if (!id) { setLoading(false); return }
-      setBusinessId(id)
-      const response: any = await api.get(`/conversations/business/${id}`)
+      if (!businessId) { if (!businessLoading) setLoading(false); return }
+      const response: any = await api.get(`/conversations/business/${businessId}`)
       const conversations = response.data?.data || []
       setItems(conversations)
-      if (conversations[0]) await loadConversation(conversations[0].id)
+      const requested = new URLSearchParams(window.location.search).get('conversation')
+      if (requested && conversations.some((item: Conversation) => item.id === requested)) await loadConversation(requested)
+      else if (conversations[0]) await loadConversation(conversations[0].id)
       setLoading(false)
     }
     load().catch(() => setLoading(false))
-  }, [])
+  }, [businessId, businessLoading])
 
   const toggleTakeover = async () => {
     if (!selected) return
@@ -47,7 +55,11 @@ export default function ConversationsPage() {
     try { await api.post(`/conversations/${selected.id}/reply`, { message: reply }); setReply(''); await loadConversation(selected.id) } finally { setSending(false) }
   }
 
-  const filtered = items.filter((item) => `${item.customerName} ${item.customerPhoneNumber}`.toLowerCase().includes(query.toLowerCase()))
+  const filtered = items.filter((item) => {
+    const matchesSearch = `${item.customerName} ${item.customerPhoneNumber}`.toLowerCase().includes(query.toLowerCase())
+    const matchesView = view === 'all' || (view === 'leads' && item.appointmentRequested) || (view === 'takeover' && item.isHumanTakeover)
+    return matchesSearch && matchesView
+  })
   if (loading) return <div className="mx-auto max-w-6xl animate-pulse"><div className="h-12 w-64 rounded-xl bg-[#e1e5e1]" /><div className="mt-8 h-[650px] rounded-3xl bg-white" /></div>
   if (!businessId) return <EmptyState />
 
@@ -56,7 +68,7 @@ export default function ConversationsPage() {
       <div><p className="text-sm font-medium text-[#73807a]">Customer inbox</p><h1 className="display-font mt-1 text-4xl sm:text-5xl">Conversations</h1></div>
       <div className="mt-8 overflow-hidden rounded-[1.7rem] border border-[#e0e4e0] bg-white shadow-sm lg:grid lg:h-[680px] lg:grid-cols-[340px_1fr]">
         <aside className="border-b border-[#e6e9e6] lg:border-b-0 lg:border-r">
-          <div className="p-4"><label className="flex items-center gap-2 rounded-xl bg-[#f4f5f2] px-3 py-3 text-[#87908c]"><Search size={17} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search customers" className="w-full bg-transparent text-sm text-[#17201d] outline-none" /></label></div>
+          <div className="space-y-3 p-4"><label className="flex items-center gap-2 rounded-xl bg-[#f4f5f2] px-3 py-3 text-[#87908c]"><Search size={17} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search customers" className="w-full bg-transparent text-sm text-[#17201d] outline-none" /></label><div className="flex gap-2">{(['all', 'leads', 'takeover'] as const).map((option) => <button key={option} onClick={() => setView(option)} className={`rounded-full px-3 py-1.5 text-[11px] font-semibold capitalize ${view === option ? 'bg-[#174b3a] text-white' : 'bg-[#eef1ed] text-[#6f7a75]'}`}>{option}</button>)}</div></div>
           <div className="max-h-[300px] overflow-y-auto lg:max-h-[610px]">
             {filtered.length === 0 ? <p className="px-6 py-12 text-center text-sm text-[#7b8581]">No conversations yet. Send a test message after connecting WhatsApp.</p> : filtered.map((conversation) => {
               const last = conversation.messageHistory?.[0]
@@ -71,9 +83,9 @@ export default function ConversationsPage() {
             <button onClick={toggleTakeover} className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold ${selected.isHumanTakeover ? 'bg-[#e6f0ea] text-[#275f48]' : 'bg-[#f7e9e4] text-[#9d4b38]'}`}>{selected.isHumanTakeover ? <PlayCircle size={15} /> : <PauseCircle size={15} />}{selected.isHumanTakeover ? 'Resume assistant' : 'Take over'}</button>
           </header>
           <div className="flex-1 space-y-4 overflow-y-auto bg-[#fafaf7] p-5 sm:p-7">
-            {selected.messageHistory.map((message) => <div key={message.id} className={`flex gap-2 ${message.role === 'assistant' ? 'justify-end' : 'justify-start'}`}>{message.role === 'assistant' && <span className="mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#dcece3] text-[#174b3a]"><Bot size={13} /></span>}<div className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-6 ${message.role === 'assistant' ? 'rounded-tr-sm bg-[#dcece3] text-[#173f31]' : 'rounded-tl-sm bg-white shadow-sm'}`}><p>{message.content}</p><p className="mt-1 text-right text-[10px] opacity-50">{new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p></div></div>)}
+            {selected.messageHistory.map((message) => <div key={message.id} className={`flex gap-2 ${message.role === 'assistant' ? 'justify-end' : 'justify-start'}`}>{message.role === 'assistant' && <span className="mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#dcece3] text-[#174b3a]"><Bot size={13} /></span>}<div className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-6 ${message.role === 'assistant' ? 'rounded-tr-sm bg-[#dcece3] text-[#173f31]' : 'rounded-tl-sm bg-white shadow-sm'}`}><p>{message.content}</p><p className="mt-1 flex justify-end gap-1 text-[10px] opacity-55"><span>{new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>{message.role === 'assistant' && <DeliveryStatus status={message.deliveryStatus} failureReason={message.failureReason} />}</p></div></div>)}
           </div>
-          <form onSubmit={sendReply} className="border-t border-[#e6e9e6] bg-white p-4"><div className="flex items-center gap-2 rounded-2xl border border-[#dbe0dc] p-2 pl-4"><input value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Reply as staff…" className="min-w-0 flex-1 bg-transparent text-sm outline-none" /><button disabled={sending || !reply.trim()} className="grid h-10 w-10 place-items-center rounded-xl bg-[#174b3a] text-white disabled:opacity-40" aria-label="Send reply"><Send size={16} /></button></div><p className="mt-2 px-2 text-[11px] text-[#8a9490]">Sending a staff reply keeps human takeover enabled.</p></form>
+          <form onSubmit={sendReply} className="border-t border-[#e6e9e6] bg-white p-4"><div className="flex items-center gap-2 rounded-2xl border border-[#dbe0dc] p-2 pl-4"><input value={reply} maxLength={1000} onChange={(e) => setReply(e.target.value)} placeholder="Reply as staff…" className="min-w-0 flex-1 bg-transparent text-sm outline-none" /><button disabled={sending || !reply.trim()} className="grid h-10 w-10 place-items-center rounded-xl bg-[#174b3a] text-white disabled:opacity-40" aria-label="Send reply"><Send size={16} /></button></div><p className="mt-2 px-2 text-[11px] text-[#8a9490]">{selected.customerPhoneNumber === 'simulator-customer' ? 'Test reply: saved to this inbox without sending WhatsApp.' : 'Sending a staff reply keeps human takeover enabled.'}</p></form>
         </section> : <div className="hidden place-items-center text-sm text-[#7c8682] lg:grid">Choose a conversation</div>}
       </div>
     </div>
@@ -81,3 +93,4 @@ export default function ConversationsPage() {
 }
 
 function EmptyState() { return <div className="mx-auto max-w-2xl rounded-[2rem] bg-white p-10 text-center shadow-sm"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[#e1ece5] text-[#174b3a]"><MessageCircle /></span><h1 className="display-font mt-5 text-4xl">Set up your business first</h1><p className="mt-3 text-[#6d7873]">Conversations will appear here after the assistant is created and WhatsApp is connected.</p><a href="/dashboard/bot-config" className="mt-6 inline-block rounded-full bg-[#174b3a] px-6 py-3 font-semibold text-white">Open business setup</a></div> }
+function DeliveryStatus({ status, failureReason }: { status: string; failureReason: string | null }) { const marks: Record<string, string> = { pending: '◷', sent: '✓', delivered: '✓✓', read: '✓✓', failed: '!' }; return <span title={failureReason || status} className={status === 'read' ? 'font-bold text-[#2585a6]' : status === 'failed' ? 'font-bold text-red-600' : ''}>{marks[status] || ''}</span> }

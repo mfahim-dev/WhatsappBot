@@ -24,6 +24,19 @@ test('selects the strongest matching approved fact', () => {
   assert.equal(result.content, 'Hydrafacial: PKR 8,000.');
 });
 
+test('uses structured services and FAQs as approved facts', () => {
+  const result = evaluatePreviewResponse({
+    ...business,
+    knowledgeBase: '',
+    structuredKnowledge: {
+      services: [{ name: 'Microneedling', price: 'PKR 12,000', description: 'Consultation required' }],
+      faqs: [{ question: 'Do you have parking?', answer: 'Valet parking is available.' }],
+    },
+  }, 'What is the Microneedling price?');
+  assert.equal(result.intent, 'knowledge');
+  assert.match(result.content, /Microneedling.*PKR 12,000/);
+});
+
 test('falls back instead of inventing a missing price', () => {
   const result = evaluatePreviewResponse(business, 'What is the Botox price?');
   assert.equal(result.intent, 'unknown');
@@ -54,4 +67,16 @@ test('refuses diagnosis and treatment suitability decisions', () => {
   assert.equal(result.intent, 'medical_advice');
   assert.equal(result.safetyHandoff, true);
   assert.match(result.content, /cannot diagnose|cannot.*suitable/i);
+});
+
+test('formats structured knowledge into clean readable text for system prompts', async () => {
+  const { formatStructuredKnowledge } = await import('../dist/services/ai.service.js');
+  const formatted = formatStructuredKnowledge({
+    services: [{ name: 'Hydrafacial', price: 'PKR 8,000', description: 'Deep cleansing' }],
+    faqs: [{ question: 'Is parking available?', answer: 'Yes, valet parking is free.' }],
+  });
+  assert.match(formatted, /Approved Services & Pricing/);
+  assert.match(formatted, /- Hydrafacial - Price: PKR 8,000 \(Deep cleansing\)/);
+  assert.match(formatted, /Frequently Asked Questions/);
+  assert.match(formatted, /Q: Is parking available\?\nA: Yes, valet parking is free\./);
 });

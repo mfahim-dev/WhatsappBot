@@ -6,182 +6,126 @@ import { aiService } from '../services/ai.service.js';
 import { businessService } from '../services/business.service.js';
 import { logger } from '../utils/logger.js';
 import { QUEUE_NAMES } from '../config/constants.js';
+import { publishBusinessEvent } from '../services/realtime.js';
 
-export async function startMessageProcessor() {
-  const redis = await getRedisClient();
+type ProcessorDependencies = {
+  prisma: typeof prisma;
+  whatsappService: typeof whatsappService;
+  aiService: typeof aiService;
+  businessService: typeof businessService;
+  publishBusinessEvent: typeof publishBusinessEvent;
+};
 
-  const worker = new Worker(
-    QUEUE_NAMES.MESSAGE_PROCESSOR,
-    async (job) => {
-      const { businessId, message } = job.data;
+export function createMessageJobProcessor(dependencies: ProcessorDependencies = {
+  prisma, whatsappService, aiService, businessService, publishBusinessEvent,
+}) {
+  return async (job: { data: any }) => {
+    const { prisma, whatsappService, aiService, businessService, publishBusinessEvent } = dependencies;
+    const { businessId, message } = job.data;
+    let pendingMessageId: string | null = null;
 
-      logger.info(`Processing message from ${message.from} for business ${businessId}`);
+    try {
+      if (!await businessService.checkMessageLimit(businessId)) {
+        return { skipped: true, reason: 'message_limit' };
+      }
 
-      try {
-        // 1. Check message limit
-        const canProcess = await businessService.checkMessageLimit(businessId);
-        if (!canProcess) {
-          logger.warn(`Message limit exceeded for business ${businessId}`);
-          return; // Silently fail - don't send error message
-        }
-
-        // 2. Get or create conversation
-        let conversation = await prisma.conversation.findUnique({
-          where: {
-            businessId_customerPhoneNumber: {
-              businessId,
-              customerPhoneNumber: message.from,
-            },
-          },
+      let conversation = await prisma.conversation.findUnique({
+        where: { businessId_customerPhoneNumber: { businessId, customerPhoneNumber: message.from } },
+      });
+      if (!conversation) {
+        const owner = await prisma.business.findUnique({ where: { id: businessId } });
+        if (!owner) throw new Error(`Business ${businessId} not found`);
+        conversation = await prisma.conversation.create({
+          data: { businessId, userId: owner.userId, customerPhoneNumber: message.from, customerName: message.customerName },
         });
+      }
 
-        if (!conversation) {
-          // Get business to get userId
-          const business = await prisma.business.findUnique({
-            where: { id: businessId },
-          });
+      await prisma.conversation.update({
+        where: { id: conversation.id },
+        data: { lastMessageAt: new Date(), customerName: message.customerName || conversation.customerName },
+      });
+      const incoming = await prisma.message.create({
+        data: { conversationId: conversation.id, role: 'user', content: message.text || '[Media message]', whatsappMessageId: message.messageId, deliveryStatus: 'received' },
+      });
+      const history = await prisma.message.findMany({
+        where: { conversationId: conversation.id, id: { not: incoming.id } }, orderBy: { createdAt: 'desc' }, take: 10,
+      });
+      const business = await prisma.business.findUnique({ where: { id: businessId } });
+      if (!business) throw new Error(`Business ${businessId} not found`);
 
-          if (!business) {
-            throw new Error(`Business ${businessId} not found`);
-          }
+      const text = (message.text || '').toLowerCase();
+      const takeover = ['human', 'person', 'agent', 'staff', 'call me', 'representative'].some((keyword) => text.includes(keyword));
+      const lead = ['appointment', 'book', 'booking', 'consultation', 'schedule', 'order', 'buy', 'quote', 'reservation', 'viewing', 'interested'].some((keyword) => text.includes(keyword));
+      if (takeover || business.isBotPaused || conversation.isHumanTakeover) {
+        await prisma.conversation.update({ where: { id: conversation.id }, data: { isHumanTakeover: true } });
+        publishBusinessEvent({ type: 'conversation.updated', businessId, data: { conversationId: conversation.id } });
+        return { conversationId: conversation.id, handedOff: true };
+      }
+      if (lead) {
+        await prisma.$transaction([
+          prisma.conversation.update({ where: { id: conversation.id }, data: { appointmentRequested: true, leadStatus: 'new' } }),
+          prisma.lead.upsert({
+            where: { conversationId: conversation.id },
+            update: { customerName: message.customerName, notes: message.text, status: 'new' },
+            create: { businessId, conversationId: conversation.id, customerName: message.customerName, customerPhone: message.from, notes: message.text },
+          }),
+        ]);
+        publishBusinessEvent({ type: 'lead.updated', businessId, data: { conversationId: conversation.id } });
+      }
 
-          conversation = await prisma.conversation.create({
-            data: {
-              businessId,
-              userId: business.userId,
-              customerPhoneNumber: message.from,
-              customerName: message.customerName,
-            },
-          });
-        }
-
-        await prisma.conversation.update({
-          where: { id: conversation.id },
-          data: {
-            lastMessageAt: new Date(),
-            customerName: message.customerName || conversation.customerName,
-          },
-        });
-
-        // 3. Save incoming message
-        const incomingMsg = await prisma.message.create({
-          data: {
-            conversationId: conversation.id,
-            role: 'user',
-            content: message.text || '[Media message]',
-            whatsappMessageId: message.messageId,
-          },
-        });
-
-        // 4. Get conversation history (last 10 messages for context)
-        const history = await prisma.message.findMany({
-          where: { conversationId: conversation.id, id: { not: incomingMsg.id } },
-          orderBy: { createdAt: 'desc' },
-          take: 10,
-        });
-
-        const business = await prisma.business.findUnique({ where: { id: businessId } });
-        if (!business) throw new Error(`Business ${businessId} not found`);
-
-        const normalizedMessage = (message.text || '').toLowerCase();
-        const takeoverRequested = ['human', 'person', 'agent', 'staff', 'call me', 'representative']
-          .some((keyword) => normalizedMessage.includes(keyword));
-        const appointmentRequested = ['appointment', 'book', 'booking', 'consultation', 'schedule', 'order', 'buy', 'quote', 'reservation', 'viewing', 'interested']
-          .some((keyword) => normalizedMessage.includes(keyword));
-
-        if (takeoverRequested || business.isBotPaused || conversation.isHumanTakeover) {
-          await prisma.conversation.update({
-            where: { id: conversation.id },
-            data: { isHumanTakeover: true },
-          });
-          return { conversationId: conversation.id, handedOff: true };
-        }
-
-        if (appointmentRequested) {
-          await prisma.$transaction([
-            prisma.conversation.update({
-              where: { id: conversation.id },
-              data: { appointmentRequested: true, leadStatus: 'new' },
-            }),
-            prisma.lead.upsert({
-              where: { conversationId: conversation.id },
-              update: {
-                customerName: message.customerName,
-                notes: message.text,
-                status: 'new',
-              },
-              create: {
-                businessId,
-                conversationId: conversation.id,
-                customerName: message.customerName,
-                customerPhone: message.from,
-                notes: message.text,
-              },
-            }),
-          ]);
-        }
-
-        // 5. Generate AI response
-        const systemPrompt = await aiService.getDefaultPrompt(businessId);
-        const aiResponse = await aiService.generateResponse({
-          conversationHistory: history.reverse().map((m: { role: string; content: string }) => ({
-            role: m.role as 'user' | 'assistant',
-            content: m.content,
-          })),
-          businessSystemPrompt: systemPrompt,
-          userMessage: message.text || 'Customer sent a media message',
-          language: business.language,
-        });
-
-        // 6. Save AI response to DB
+      if (history.length === 0 && business.welcomeMessage?.trim()) {
+        const welcomeText = business.welcomeMessage.trim();
+        const welcomeMsgId = await whatsappService.sendMessage(businessId, message.from, welcomeText);
         await prisma.message.create({
           data: {
             conversationId: conversation.id,
             role: 'assistant',
-            content: aiResponse.content,
-            tokens: aiResponse.tokensUsed,
+            content: welcomeText,
+            whatsappMessageId: welcomeMsgId,
+            deliveryStatus: 'sent',
+            statusUpdatedAt: new Date(),
           },
         });
-
-        // 7. Send response via WhatsApp
-        const responseMessageId = await whatsappService.sendMessage(
-          businessId,
-          message.from,
-          aiResponse.content
-        );
-
-        logger.info(
-          `Message processed and sent. Response ID: ${responseMessageId}`
-        );
-
-        // 8. Increment message count
-        await businessService.incrementMessageCount(businessId);
-
-        return {
-          conversationId: conversation.id,
-          responseMessageId,
-          tokensUsed: aiResponse.tokensUsed,
-        };
-      } catch (error) {
-        logger.error(`Error processing message: ${error}`);
-        throw error; // Will retry based on job settings
       }
-    },
-    {
-      connection: redis,
-      concurrency: 5, // Process 5 messages in parallel
+
+      const response = await aiService.generateResponse({
+        conversationHistory: history.reverse().map((item: { role: string; content: string }) => ({ role: item.role as 'user' | 'assistant', content: item.content })),
+        businessSystemPrompt: await aiService.getDefaultPrompt(businessId),
+        userMessage: message.text || 'Customer sent a media message',
+        language: business.language,
+      });
+      const assistantMessage = await prisma.message.create({
+        data: { conversationId: conversation.id, role: 'assistant', content: response.content, tokens: response.tokensUsed, deliveryStatus: 'pending' },
+      });
+      pendingMessageId = assistantMessage.id;
+      const responseMessageId = await whatsappService.sendMessage(businessId, message.from, response.content);
+      await prisma.message.update({
+        where: { id: assistantMessage.id },
+        data: { whatsappMessageId: responseMessageId, deliveryStatus: 'sent', statusUpdatedAt: new Date() },
+      });
+      await businessService.incrementMessageCount(businessId);
+      publishBusinessEvent({ type: 'conversation.updated', businessId, data: { conversationId: conversation.id } });
+      return { conversationId: conversation.id, responseMessageId, tokensUsed: response.tokensUsed };
+    } catch (error) {
+      if (pendingMessageId) {
+        await prisma.message.update({
+          where: { id: pendingMessageId },
+          data: { deliveryStatus: 'failed', statusUpdatedAt: new Date(), failureReason: String(error).slice(0, 1000) },
+        }).catch(() => undefined);
+        publishBusinessEvent({ type: 'message.status', businessId, data: { messageId: pendingMessageId, status: 'failed' } });
+      }
+      throw error;
     }
-  );
+  };
+}
 
-  worker.on('completed', (job) => {
-    logger.info(`Job ${job.id} completed`);
+export async function startMessageProcessor() {
+  const worker = new Worker(QUEUE_NAMES.MESSAGE_PROCESSOR, createMessageJobProcessor(), {
+    connection: await getRedisClient(),
+    concurrency: 5,
   });
-
-  worker.on('failed', (job, error) => {
-    logger.error(`Job ${job?.id} failed: ${error.message}`);
-  });
-
+  worker.on('completed', (job) => logger.info(`Job ${job.id} completed`));
+  worker.on('failed', (job, error) => logger.error(`Job ${job?.id} failed: ${error.message}`));
   logger.info('Message processor worker started');
-
   return worker;
 }

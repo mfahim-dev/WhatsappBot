@@ -9,6 +9,7 @@ export type PreviewBusiness = {
   openingHours: string | null;
   bookingInstructions: string | null;
   knowledgeBase: string;
+  structuredKnowledge?: unknown;
 };
 
 export type PreviewResult = {
@@ -64,12 +65,24 @@ export function evaluatePreviewResponse(business: PreviewBusiness, userMessage: 
     };
   }
 
-  const matchingFact = findBestFact(message, business.knowledgeBase);
+  const matchingFact = findBestFact(message, `${business.knowledgeBase}\n${structuredKnowledgeFacts(business.structuredKnowledge)}`);
   if (matchingFact) {
     return { content: matchingFact, intent: 'knowledge', safetyHandoff: false };
   }
 
   return { content: copy(language).unknown, intent: 'unknown', safetyHandoff: false };
+}
+
+function structuredKnowledgeFacts(value: unknown): string {
+  if (!value || typeof value !== 'object') return '';
+  const data = value as { services?: Array<Record<string, unknown>>; faqs?: Array<Record<string, unknown>> };
+  const services = Array.isArray(data.services) ? data.services.map((service) =>
+    [service.name, service.price, service.description].filter(Boolean).join(': ')
+  ) : [];
+  const faqs = Array.isArray(data.faqs) ? data.faqs.map((faq) =>
+    [faq.question, faq.answer].filter(Boolean).join(': ')
+  ) : [];
+  return [...services, ...faqs].join('\n');
 }
 
 export function pausedResponse(language: string): string {

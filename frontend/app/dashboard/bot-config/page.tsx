@@ -2,20 +2,18 @@
 
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, ArrowRight, Bot, Building2, Check, CheckCircle2, ClipboardList, KeyRound, MapPin, MessageSquareText, Pause, Play, Save, Sparkles } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bot, Building2, Check, CheckCircle2, ClipboardList, KeyRound, MapPin, MessageSquareText, Pause, Play, Plus, Save, Sparkles, Trash2 } from 'lucide-react'
 import api from '@/lib/api'
+import type { BusinessConfigurationInput, PublicBusiness } from '@shared/types'
+import { resolveActiveBusiness } from '@/lib/activeBusiness'
+import { useBusinessSelection } from '@/hooks/useBusinessSelection'
 
-type FormState = {
-  name: string; industry: string; description: string; address: string; openingHours: string;
-  bookingInstructions: string; emergencyContact: string; knowledgeBase: string; systemPrompt: string;
-  assistantName: string; welcomeMessage: string; language: string;
-  whatsappPhoneNumber: string; whatsappPhoneNumberId: string;
-  whatsappBusinessId: string; whatsappAccessToken: string; isBotPaused: boolean;
-}
+type FormState = BusinessConfigurationInput
 
 const initial: FormState = {
   name: '', industry: 'aesthetic_clinic', description: '', address: '', openingHours: '',
   bookingInstructions: '', emergencyContact: '', knowledgeBase: '', systemPrompt: '',
+  structuredKnowledge: { services: [], faqs: [] },
   assistantName: 'Business Assistant', welcomeMessage: 'Thank you for contacting us. How can we help you today?', language: 'english',
   whatsappPhoneNumber: '', whatsappPhoneNumberId: '', whatsappBusinessId: '', whatsappAccessToken: '', isBotPaused: false,
 }
@@ -30,6 +28,7 @@ const steps = [
 ] as const
 
 export default function BotConfigPage() {
+  const { businessId: activeBusinessId } = useBusinessSelection()
   const router = useRouter()
   const [businessId, setBusinessId] = useState<string | null>(null)
   const [form, setForm] = useState<FormState>(initial)
@@ -41,37 +40,47 @@ export default function BotConfigPage() {
 
   useEffect(() => {
     const load = async () => {
-      let id = new URLSearchParams(window.location.search).get('id')
+      let id = new URLSearchParams(window.location.search).get('id') || activeBusinessId
       if (!id) {
         const list: any = await api.get('/businesses')
-        id = list.data?.[0]?.id || null
+        id = resolveActiveBusiness(list.data || [])?.id || ''
       }
       if (!id) return
       setBusinessId(id)
       const response: any = await api.get(`/businesses/${id}`)
-      const data = response.data
-      setForm((current) => ({
-        ...current,
-        ...Object.fromEntries(Object.keys(current).map((key) => [key, data[key] ?? current[key as keyof FormState]])),
-        whatsappAccessToken: '',
-      }))
+      const data = response.data as PublicBusiness
+      setForm((current) => {
+        const structuredKnowledge = data.structuredKnowledge && Array.isArray(data.structuredKnowledge.services) && Array.isArray(data.structuredKnowledge.faqs)
+          ? data.structuredKnowledge
+          : current.structuredKnowledge
+        return {
+          ...current,
+          ...Object.fromEntries((Object.keys(current) as Array<keyof FormState>).map((key) => {
+            if (key === 'whatsappAccessToken') return [key, '']
+            if (key === 'structuredKnowledge') return [key, structuredKnowledge]
+            return [key, data[key] ?? current[key]]
+          })),
+          whatsappAccessToken: '',
+        }
+      })
     }
     load().catch(() => setError('We could not load the business settings.')).finally(() => setLoading(false))
-  }, [])
+  }, [activeBusinessId])
 
   const readiness = useMemo(() => {
-    const fields = [form.name, form.industry, form.description, form.address, form.openingHours, form.knowledgeBase, form.bookingInstructions, form.assistantName, form.welcomeMessage, form.language]
-    return Math.round((fields.filter((value) => value.trim()).length / fields.length) * 100)
+    const hasKnowledge = Boolean(form.knowledgeBase.trim() || form.structuredKnowledge.services.some((item) => item.name.trim()) || form.structuredKnowledge.faqs.some((item) => item.question.trim() && item.answer.trim()))
+    const fields = [form.name, form.industry, form.description, form.address, form.openingHours, hasKnowledge, form.bookingInstructions, form.assistantName, form.welcomeMessage, form.language]
+    return Math.round((fields.filter((value) => typeof value === 'boolean' ? value : value.trim()).length / fields.length) * 100)
   }, [form])
 
-  const set = (key: keyof FormState, value: string | boolean) => {
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setSaved(false)
     setForm((current) => ({ ...current, [key]: value }))
   }
 
   const validateStep = () => {
     if (step === 0 && (!form.name.trim() || !form.description.trim())) return 'Add a business name and short description to continue.'
-    if (step === 1 && !form.knowledgeBase.trim()) return 'Add at least one approved service, product, price, or FAQ.'
+    if (step === 1 && !form.knowledgeBase.trim() && !form.structuredKnowledge.services.some((item) => item.name.trim()) && !form.structuredKnowledge.faqs.some((item) => item.question.trim() && item.answer.trim())) return 'Add at least one approved service, product, price, or FAQ.'
     if (step === 2 && (!form.address.trim() || !form.openingHours.trim())) return 'Add the business address and opening hours.'
     if (step === 3 && !form.bookingInstructions.trim()) return 'Explain which customer details staff need for follow-up.'
     if (step === 4 && (!form.assistantName.trim() || !form.welcomeMessage.trim())) return 'Add an assistant name and welcome message.'
@@ -83,7 +92,7 @@ export default function BotConfigPage() {
     if (validationError) { setError(validationError); return false }
     setSaving(true); setError(''); setSaved(false)
     try {
-      const payload: Record<string, string | boolean> = { ...form }
+      const payload: Record<string, unknown> = { ...form }
       if (!payload.whatsappAccessToken) delete payload.whatsappAccessToken
       const response: any = businessId
         ? await api.patch(`/businesses/${businessId}`, payload)
@@ -146,19 +155,35 @@ export default function BotConfigPage() {
 }
 
 function BusinessStep({ form, set }: StepProps) { return <StepIntro icon={<Building2 />} title="Tell us what the business does" text="This information gives the assistant context and helps choose the correct safety rules."><div className="grid gap-5 sm:grid-cols-2"><Field label="Business name" required value={form.name} onChange={(value) => set('name', value)} placeholder="Example Aesthetics" /><Select label="Business type" value={form.industry} onChange={(value) => set('industry', value)} options={industries} /></div><Area rows={5} label="Short business description" value={form.description} onChange={(value) => set('description', value)} placeholder="Describe the customers you serve and the products or services you provide." /></StepIntro> }
-function OfferingsStep({ form, set }: StepProps) { return <StepIntro icon={<Sparkles />} title="Add approved services, prices and FAQs" text="The assistant must only use facts written here. Put one clear fact on each line."><Area rows={14} label="Business knowledge" value={form.knowledgeBase} onChange={(value) => set('knowledgeBase', value)} placeholder={'Laser consultation: PKR 2,000.\nHydrafacial: from PKR 8,000.\nFinal treatment suitability is confirmed by a qualified practitioner.\nWe accept cash and bank transfer.\nAppointments can be rescheduled with 24 hours notice.'} /><Tip>Never add promises, unapproved prices, or information staff cannot confirm.</Tip></StepIntro> }
+function OfferingsStep({ form, set }: StepProps) {
+  const updateStructured = (value: FormState['structuredKnowledge']) => set('structuredKnowledge', value)
+  const services = form.structuredKnowledge.services
+  const faqs = form.structuredKnowledge.faqs
+  return <StepIntro icon={<Sparkles />} title="Add approved services, prices and FAQs" text="Structured facts improve matching and keep staff information consistent.">
+    <section><div className="flex items-center justify-between"><div><h4 className="font-semibold">Services and prices</h4><p className="mt-1 text-xs text-[#7c8782]">Add only prices and descriptions staff can confirm.</p></div><button type="button" onClick={() => updateStructured({ ...form.structuredKnowledge, services: [...services, { name: '', price: '', description: '' }] })} className="inline-flex items-center gap-1 rounded-full bg-[#e5efe9] px-3 py-2 text-xs font-semibold text-[#275f48]"><Plus size={14} />Add service</button></div>
+      <div className="mt-4 space-y-3">{services.length === 0 ? <EmptyBuilder text="No structured services yet." /> : services.map((service, index) => <div key={index} className="grid gap-3 rounded-2xl border border-[#e1e6e2] p-4 sm:grid-cols-[1fr_.6fr_1.2fr_auto]"><SmallField label="Service" value={service.name} set={(value) => updateStructured({ ...form.structuredKnowledge, services: services.map((item, itemIndex) => itemIndex === index ? { ...item, name: value } : item) })} /><SmallField label="Price" value={service.price} set={(value) => updateStructured({ ...form.structuredKnowledge, services: services.map((item, itemIndex) => itemIndex === index ? { ...item, price: value } : item) })} /><SmallField label="Description" value={service.description} set={(value) => updateStructured({ ...form.structuredKnowledge, services: services.map((item, itemIndex) => itemIndex === index ? { ...item, description: value } : item) })} /><button type="button" aria-label="Remove service" onClick={() => updateStructured({ ...form.structuredKnowledge, services: services.filter((_, itemIndex) => itemIndex !== index) })} className="self-end rounded-xl p-3 text-[#a25242] hover:bg-[#faece8]"><Trash2 size={17} /></button></div>)}</div>
+    </section>
+    <section><div className="flex items-center justify-between"><div><h4 className="font-semibold">Frequently asked questions</h4><p className="mt-1 text-xs text-[#7c8782]">Give one approved answer for each common question.</p></div><button type="button" onClick={() => updateStructured({ ...form.structuredKnowledge, faqs: [...faqs, { question: '', answer: '' }] })} className="inline-flex items-center gap-1 rounded-full bg-[#e5efe9] px-3 py-2 text-xs font-semibold text-[#275f48]"><Plus size={14} />Add FAQ</button></div>
+      <div className="mt-4 space-y-3">{faqs.length === 0 ? <EmptyBuilder text="No structured FAQs yet." /> : faqs.map((faq, index) => <div key={index} className="grid gap-3 rounded-2xl border border-[#e1e6e2] p-4 sm:grid-cols-[1fr_1.4fr_auto]"><SmallField label="Question" value={faq.question} set={(value) => updateStructured({ ...form.structuredKnowledge, faqs: faqs.map((item, itemIndex) => itemIndex === index ? { ...item, question: value } : item) })} /><SmallField label="Approved answer" value={faq.answer} set={(value) => updateStructured({ ...form.structuredKnowledge, faqs: faqs.map((item, itemIndex) => itemIndex === index ? { ...item, answer: value } : item) })} /><button type="button" aria-label="Remove FAQ" onClick={() => updateStructured({ ...form.structuredKnowledge, faqs: faqs.filter((_, itemIndex) => itemIndex !== index) })} className="self-end rounded-xl p-3 text-[#a25242] hover:bg-[#faece8]"><Trash2 size={17} /></button></div>)}</div>
+    </section>
+    <Area rows={8} label="Additional approved facts and policies" value={form.knowledgeBase} onChange={(value) => set('knowledgeBase', value)} placeholder={'We accept cash and bank transfer.\nAppointments can be rescheduled with 24 hours notice.'} />
+    <Tip>Never add promises, unapproved prices, or information staff cannot confirm.</Tip>
+  </StepIntro>
+}
 function OperationsStep({ form, set }: StepProps) { return <StepIntro icon={<MapPin />} title="Help customers find and contact you" text="Add the exact location and schedule staff can reliably honour."><Field label="Business address" required value={form.address} onChange={(value) => set('address', value)} placeholder="Building, street, area, city" /><Area label="Opening hours" value={form.openingHours} onChange={(value) => set('openingHours', value)} placeholder={'Monday–Saturday: 10am–7pm\nSunday: Closed'} /><Field label="Escalation contact (optional)" value={form.emergencyContact} onChange={(value) => set('emergencyContact', value)} placeholder="+92 300 0000000" /></StepIntro> }
 function LeadsStep({ form, set }: StepProps) { return <StepIntro icon={<ClipboardList />} title="Define what to collect from interested customers" text="These instructions guide the assistant when someone wants to book, order, request a quote, or speak to staff."><Area rows={8} label="Lead or booking instructions" value={form.bookingInstructions} onChange={(value) => set('bookingInstructions', value)} placeholder="Ask for the customer's name, interested service, preferred date and time, and phone number. Tell them staff will confirm availability." /><Tip>Avoid asking for sensitive medical or payment information in the first WhatsApp conversation.</Tip></StepIntro> }
 function AssistantStep({ form, set }: StepProps) { return <StepIntro icon={<Bot />} title="Choose how the assistant communicates" text="Keep the name friendly, the welcome message short, and custom rules specific."><div className="grid gap-5 sm:grid-cols-2"><Field label="Assistant name" required value={form.assistantName} onChange={(value) => set('assistantName', value)} placeholder="Business Assistant" /><Select label="Conversation language" value={form.language} onChange={(value) => set('language', value)} options={[['english', 'English'], ['urdu', 'Urdu'], ['roman_urdu', 'Roman Urdu']]} /></div><Area label="Welcome message" value={form.welcomeMessage} onChange={(value) => set('welcomeMessage', value)} placeholder="Thank you for contacting us. How can we help you today?" /><Area rows={5} label="Additional assistant rules (optional)" value={form.systemPrompt} onChange={(value) => set('systemPrompt', value)} placeholder="For example: Keep replies warm and concise. Always offer a staff follow-up for treatment questions." /></StepIntro> }
 function ReviewStep({ form, set, businessId, readiness }: StepProps & { businessId: string | null; readiness: number }) { return <div className="space-y-7"><div className="rounded-2xl bg-[#174b3a] p-6 text-white"><div className="flex items-center justify-between"><div><p className="text-sm text-[#b9d0c6]">Profile readiness</p><p className="mt-1 text-4xl font-semibold">{readiness}%</p></div><CheckCircle2 size={36} className="text-[#b9dec9]" /></div><p className="mt-4 text-sm leading-6 text-[#c7ddd3]">{readiness === 100 ? 'Your business profile is ready for simulator testing.' : 'Complete the missing information before testing customer questions.'}</p></div><div className="grid gap-4 sm:grid-cols-2"><Summary label="Business" value={form.name} /><Summary label="Business type" value={industries.find(([value]) => value === form.industry)?.[1] || form.industry} /><Summary label="Assistant" value={form.assistantName} /><Summary label="Language" value={form.language.replace('_', ' ')} /></div><section className="rounded-2xl border border-[#dfe4e0] p-6"><div className="flex items-start gap-3"><KeyRound className="mt-1 text-[#174b3a]" /><div><h3 className="font-semibold">WhatsApp connection is optional for now</h3><p className="mt-1 text-sm leading-6 text-[#74807b]">You can test the assistant without Meta. Add these values only after Meta verification succeeds.</p></div></div><div className="mt-6 grid gap-5 sm:grid-cols-2"><Field label="Business WhatsApp number" value={form.whatsappPhoneNumber} onChange={(value) => set('whatsappPhoneNumber', value.replace(/\D/g, ''))} placeholder="923001234567" /><Field label="Phone number ID" value={form.whatsappPhoneNumberId} onChange={(value) => set('whatsappPhoneNumberId', value)} placeholder="From Meta WhatsApp setup" /><Field label="Business account ID" value={form.whatsappBusinessId} onChange={(value) => set('whatsappBusinessId', value)} placeholder="WhatsApp Business Account ID" /><Field type="password" label="Permanent access token" value={form.whatsappAccessToken} onChange={(value) => set('whatsappAccessToken', value)} placeholder={businessId ? 'Leave blank to keep existing token' : 'Meta access token'} /></div></section>{businessId && <button type="button" onClick={() => set('isBotPaused', !form.isBotPaused)} className={`inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold ${form.isBotPaused ? 'bg-[#e7eee9] text-[#174b3a]' : 'bg-[#f8e7e1] text-[#9b4b38]'}`}>{form.isBotPaused ? <Play size={16} /> : <Pause size={16} />}{form.isBotPaused ? 'Resume assistant after save' : 'Pause assistant after save'}</button>}</div> }
 
-type StepProps = { form: FormState; set: (key: keyof FormState, value: string | boolean) => void }
+type StepProps = { form: FormState; set: <K extends keyof FormState>(key: K, value: FormState[K]) => void }
 function StepIntro({ icon, title, text, children }: { icon: ReactNode; title: string; text: string; children: ReactNode }) { return <div><div className="flex items-start gap-4"><span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#e3eee7] text-[#174b3a]">{icon}</span><div><h3 className="text-xl font-semibold">{title}</h3><p className="mt-1 max-w-2xl text-sm leading-6 text-[#74807b]">{text}</p></div></div><div className="mt-8 space-y-6">{children}</div></div> }
 function Field({ label, value, onChange, placeholder, required, type = 'text' }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; required?: boolean; type?: string }) { return <label className="block text-sm font-medium text-[#44504b]">{label}<input type={type} required={required} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="mt-2 w-full rounded-xl border border-[#d8ded9] px-4 py-3 outline-none transition focus:border-[#39705b] focus:ring-2 focus:ring-[#e1eee7]" /></label> }
 function Area({ label, value, onChange, placeholder, rows = 4 }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; rows?: number }) { return <label className="block text-sm font-medium text-[#44504b]">{label}<textarea rows={rows} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="mt-2 w-full resize-y rounded-xl border border-[#d8ded9] px-4 py-3 leading-6 outline-none transition focus:border-[#39705b] focus:ring-2 focus:ring-[#e1eee7]" /></label> }
 function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: readonly (readonly [string, string])[] }) { return <label className="block text-sm font-medium text-[#44504b]">{label}<select value={value} onChange={(event) => onChange(event.target.value)} className="mt-2 w-full rounded-xl border border-[#d8ded9] bg-white px-4 py-3 outline-none focus:border-[#39705b]">{options.map(([optionValue, label]) => <option key={optionValue} value={optionValue}>{label}</option>)}</select></label> }
 function Tip({ children }: { children: ReactNode }) { return <div className="flex gap-3 rounded-2xl bg-[#f0f5f1] px-5 py-4 text-sm leading-6 text-[#50625a]"><MessageSquareText className="mt-0.5 shrink-0 text-[#39705b]" size={18} />{children}</div> }
 function Summary({ label, value }: { label: string; value: string }) { return <div className="rounded-2xl bg-[#f6f7f4] p-5"><p className="text-xs font-semibold uppercase tracking-[.13em] text-[#8b9590]">{label}</p><p className="mt-2 font-semibold capitalize">{value || 'Not added'}</p></div> }
+function SmallField({ label, value, set }: { label: string; value: string; set: (value: string) => void }) { return <label className="text-xs font-medium text-[#65716c]">{label}<input value={value} onChange={(event) => set(event.target.value)} className="mt-1.5 w-full rounded-xl border border-[#dce2dd] px-3 py-2.5 text-sm text-[#18201d] outline-none" /></label> }
+function EmptyBuilder({ text }: { text: string }) { return <p className="rounded-2xl bg-[#f7f8f5] px-4 py-5 text-center text-sm text-[#87908c]">{text}</p> }
 
 const industries = [
   ['aesthetic_clinic', 'Aesthetic clinic'], ['medical_clinic', 'Medical clinic'], ['restaurant', 'Restaurant or cafe'],
