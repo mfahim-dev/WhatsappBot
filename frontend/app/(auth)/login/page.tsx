@@ -28,9 +28,9 @@ export default function LoginPage() {
         { name: 'password', label: 'Password', type: 'password', placeholder: 'Password', required: true },
       ]}
       footer={
-        <p className="text-center text-gray-600">
+        <p className="text-center text-sm text-muted">
           Don&apos;t have an account?{' '}
-          <Link href="/signup" className="text-primary font-semibold hover:underline">
+          <Link href="/signup" className="font-semibold text-brand hover:underline">
             Create one
           </Link>
         </p>

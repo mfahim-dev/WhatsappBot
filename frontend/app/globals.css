@@ -3,34 +3,148 @@
 @tailwind utilities;
 
 :root {
-  --ink: #17201d;
-  --muted: #68736f;
-  --cream: #f7f4ed;
-  --sage: #dbe7df;
-  --forest: #174b3a;
-  --coral: #e8866b;
+  --color-ink: #17231e;
+  --color-muted: #617068;
+  --color-subtle: #87918c;
+  --color-line: #dce3de;
+  --color-canvas: #f5f7f4;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #eff3f0;
+  --color-brand: #145c43;
+  --color-brand-mid: #2f755b;
+  --color-brand-dark: #0f4734;
+  --color-brand-deep: #0a2f24;
+  --color-brand-soft: #e6f1eb;
+  --color-accent: #d9795b;
+  --color-accent-soft: #faece7;
+  --color-success: #267052;
+  --color-warning: #8a6925;
+  --color-danger: #a64e3b;
+  --shadow-card: 0 1px 2px rgba(15, 49, 37, 0.04), 0 10px 30px rgba(15, 49, 37, 0.055);
+  --shadow-lifted: 0 24px 70px rgba(15, 49, 37, 0.14);
 }
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
+html, body { min-width: 320px; }
+img, video, canvas { max-width: 100%; height: auto; }
+input, select, textarea, button { min-width: 0; }
 body {
   margin: 0;
-  color: var(--ink);
-  background: #fbfaf7;
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--color-ink);
+  background: var(--color-canvas);
+  font-family: var(--font-sans), Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  letter-spacing: -0.008em;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-::selection { background: #c9ddd1; }
+button, input, select, textarea { font: inherit; }
+a, button { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--color-brand) 32%, transparent); outline-offset: 2px; }
+::selection { background: #c9ddd1; color: var(--color-brand-deep); }
 
 .display-font {
-  font-family: Georgia, "Times New Roman", serif;
-  letter-spacing: -0.035em;
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.03em;
 }
 
-.surface-shadow { box-shadow: 0 24px 70px rgba(24, 53, 43, 0.12); }
+.surface-shadow { box-shadow: var(--shadow-lifted); }
+.card-shadow { box-shadow: var(--shadow-card); }
+.page-title {
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.035em;
+  line-height: 1.02;
+  color: var(--color-ink);
+}
+.page-eyebrow {
+  color: var(--color-brand-mid);
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.page-copy { color: var(--color-muted); line-height: 1.75; }
+.ui-card {
+  border: 1px solid var(--color-line);
+  border-radius: 1.5rem;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+.ui-button-primary,
+.ui-button-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  border-radius: 999px;
+  padding: 0.7rem 1.25rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  transition: transform 160ms ease, background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+.ui-button-primary { background: var(--color-brand); color: white; box-shadow: 0 8px 20px rgba(20, 92, 67, 0.16); }
+.ui-button-primary:hover { background: var(--color-brand-dark); transform: translateY(-1px); }
+.ui-button-secondary { border: 1px solid var(--color-line); background: white; color: var(--color-ink); }
+.ui-button-secondary:hover { border-color: #bccbc2; background: var(--color-surface-subtle); }
+.ui-field {
+  width: 100%;
+  border: 1px solid var(--color-line);
+  border-radius: 0.9rem;
+  background: white;
+  padding: 0.75rem 0.95rem;
+  color: var(--color-ink);
+  outline: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.ui-field:focus { border-color: var(--color-brand-mid); box-shadow: 0 0 0 3px rgba(47, 117, 91, 0.12); }
+.ui-select {
+  width: 100%;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid var(--color-line);
+  border-radius: 0.9rem;
+  background-color: white;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23617068' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  background-position: right 0.9rem center;
+  background-repeat: no-repeat;
+  background-size: 1.05rem;
+  padding: 0.75rem 2.75rem 0.75rem 0.95rem;
+  color: var(--color-ink);
+  outline: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+.ui-select:hover { border-color: #bccbc2; }
+.ui-select:focus { border-color: var(--color-brand-mid); box-shadow: 0 0 0 3px rgba(47, 117, 91, 0.12); }
+.ui-select-dark {
+  border-color: rgba(255, 255, 255, 0.12);
+  background-color: var(--color-brand-dark);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23e6f1eb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  color: white;
+}
+.ui-select-dark:hover,
+.ui-select-dark:focus { border-color: rgba(255, 255, 255, 0.3); }
+.ui-icon-button {
+  display: grid;
+  height: 2.25rem;
+  width: 2.25rem;
+  place-items: center;
+  border-radius: 0.65rem;
+  color: var(--color-muted);
+  transition: color 160ms ease, background-color 160ms ease;
+}
+.ui-icon-button:hover { background: var(--color-surface-subtle); color: var(--color-brand); }
+.mobile-bottom-nav { padding-bottom: max(0.45rem, env(safe-area-inset-bottom)); }
+.scrollbar-none { scrollbar-width: none; }
+.scrollbar-none::-webkit-scrollbar { display: none; }
 .soft-grid {
-  background-image: radial-gradient(rgba(23, 75, 58, 0.12) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(20, 92, 67, 0.12) 1px, transparent 1px);
   background-size: 22px 22px;
 }
 
@@ -39,3 +153,8 @@ body {
   to { opacity: 1; transform: translateY(0); }
 }
 .animate-rise { animation: rise 700ms ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

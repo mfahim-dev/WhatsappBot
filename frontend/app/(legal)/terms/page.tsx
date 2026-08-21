@@ -55,7 +55,7 @@ export default function TermsPage() {
       </LegalSection>
 
       <LegalSection title="9. Pilot plans and payment">
-        <p>Pilot pricing, usage limits, billing periods, and included support are shown in the dashboard or agreed directly. Manual bank or Raast payments are activated only after the website owner verifies the submitted transaction reference. You are responsible for applicable taxes and accurate payment information.</p>
+        <p>Pilot pricing, usage limits, billing periods, and included support are shown in the dashboard or agreed directly. Manual bank or Raast payments are activated only after the website owner matches the sender, amount, time, transaction reference, and receipt evidence against funds actually received. A screenshot alone is not proof that funds settled. You are responsible for applicable taxes and accurate payment information.</p>
         <p>Refund, cancellation, renewal, and plan-change arrangements follow the offer shown at purchase or the written pilot agreement. We will not silently charge a card or bank account because the current pilot has no automated payment gateway.</p>
       </LegalSection>
 

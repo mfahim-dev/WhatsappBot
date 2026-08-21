@@ -14,7 +14,7 @@ describe('SparklineChart component', () => {
     const svg = container.querySelector('svg')
     expect(svg).toBeTruthy()
 
-    const path = container.querySelector('path[stroke="#174b3a"]')
+    const path = container.querySelector('path[stroke="var(--color-brand)"]')
     expect(path).toBeTruthy()
     expect(path?.getAttribute('d')).toContain('M')
 

@@ -25,9 +25,13 @@ export default function PrivacyPage() {
           <li>WhatsApp customer data, including names or profile names, phone numbers, message content, message identifiers, delivery status, and conversation timestamps.</li>
           <li>Lead and workflow data, such as requested services, booking preferences, pipeline status, and staff notes.</li>
           <li>Integration credentials and identifiers. WhatsApp access tokens are encrypted at rest.</li>
-          <li>Plan, usage, invoice, and manual-payment reference information. We do not ask customers to upload bank passwords, card numbers, or receipt images.</li>
+          <li>Plan, usage, invoice, and manual-payment evidence, including sender name, payment time, transaction reference, exact amount, and an optional or required receipt image for manual verification.</li>
           <li>Technical and security data, such as request identifiers, IP-derived service logs, browser or device information supplied to service providers, error reports, and performance measurements.</li>
         </ul>
+      </LegalSection>
+      <LegalSection title="Manual payment evidence">
+        <p>Receipt images are encrypted private verification evidence available only to authorized platform administrators. They are not included in ordinary tenant or payment-list responses. Never upload bank passwords, PINs, one-time codes, complete card numbers, identity documents, or unrelated account history.</p>
+        <p>Payment evidence is used to match a transfer against our receiving account and maintain an audit trail. It should be retained only as long as reasonably necessary for payment, dispute, accounting, fraud-prevention, and legal obligations.</p>
       </LegalSection>
 
       <LegalSection title="3. How we use information">

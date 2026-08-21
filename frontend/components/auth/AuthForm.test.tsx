@@ -31,4 +31,15 @@ describe('AuthForm', () => {
     await user.click(screen.getByRole('button', { name: 'Sign In' }))
     expect(await screen.findByText('Invalid credentials')).toBeVisible()
   })
+
+  it('lets the user show and hide a password', async () => {
+    render(<AuthForm title="Sign In" submitLabel="Sign In" loadingLabel="Signing in..." onSubmit={vi.fn()} fields={fields} />)
+    const user = userEvent.setup()
+    const password = screen.getByLabelText('Password')
+    expect(password).toHaveAttribute('type', 'password')
+    await user.click(screen.getByRole('button', { name: 'Show password' }))
+    expect(password).toHaveAttribute('type', 'text')
+    await user.click(screen.getByRole('button', { name: 'Hide password' }))
+    expect(password).toHaveAttribute('type', 'password')
+  })
 })

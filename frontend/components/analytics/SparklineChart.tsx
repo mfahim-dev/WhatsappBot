@@ -13,14 +13,16 @@ interface SparklineChartProps {
   strokeColor?: string
   gradientFrom?: string
   gradientTo?: string
+  valueLabel?: string
 }
 
 export function SparklineChart({
   data = [],
   height = 130,
-  strokeColor = '#174b3a',
-  gradientFrom = 'rgba(23, 75, 58, 0.25)',
-  gradientTo = 'rgba(23, 75, 58, 0.0)',
+  strokeColor = 'var(--color-brand)',
+  gradientFrom = 'rgba(20, 92, 67, 0.22)',
+  gradientTo = 'rgba(20, 92, 67, 0.0)',
+  valueLabel = 'msgs',
 }: SparklineChartProps) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
 
@@ -64,10 +66,10 @@ export function SparklineChart({
     <div className="relative w-full">
       {hoveredPoint && (
         <div
-          className="pointer-events-none absolute -top-8 z-10 -translate-x-1/2 rounded-lg bg-[#17201d] px-2.5 py-1 text-[11px] font-medium text-white shadow-md transition-all"
+          className="pointer-events-none absolute -top-8 z-10 -translate-x-1/2 rounded-lg bg-ink px-2.5 py-1 text-[11px] font-medium text-white shadow-md transition-all"
           style={{ left: `${(hoveredPoint.x / width) * 100}%` }}
         >
-          <span className="font-semibold">{hoveredPoint.count} msgs</span>
+          <span className="font-semibold">{hoveredPoint.count} {valueLabel}</span>
           <span className="ml-1.5 opacity-70">
             {new Date(hoveredPoint.date).toLocaleDateString(undefined, {
               month: 'short',
@@ -95,7 +97,7 @@ export function SparklineChart({
           y1={height - paddingBottom}
           x2={width - 10}
           y2={height - paddingBottom}
-          stroke="#e5e9e6"
+          stroke="var(--color-line)"
           strokeDasharray="4 4"
         />
         <line
@@ -103,7 +105,7 @@ export function SparklineChart({
           y1={paddingTop}
           x2={width - 10}
           y2={paddingTop}
-          stroke="#edf1ee"
+          stroke="var(--color-line)"
           strokeDasharray="4 4"
         />
 
@@ -151,7 +153,7 @@ export function SparklineChart({
 
       {/* Axis dates */}
       {data.length > 0 && (
-        <div className="mt-1 flex justify-between px-2 text-[10px] text-[#85908c]">
+        <div className="mt-1 flex justify-between px-2 text-[10px] text-subtle">
           <span>
             {new Date(data[0].date).toLocaleDateString(undefined, {
               month: 'short',

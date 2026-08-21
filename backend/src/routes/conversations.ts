@@ -7,6 +7,7 @@ import { PAGINATION } from '../config/constants.js';
 import { whatsappService } from '../services/whatsapp.service.js';
 import { AuthenticationError, AuthorizationError, NotFoundError, ValidationError } from '../utils/errors.js';
 import { createLeadStatusCounts, isLeadStatus, parseLeadUpdate } from '../services/leadWorkflow.js';
+import { buildLeadAnalytics, getLeadAnalyticsWindow, parseLeadAnalyticsPeriod } from '../services/leadAnalytics.js';
 import { publishBusinessEvent, subscribeToBusiness } from '../services/realtime.js';
 
 const router = Router();
@@ -72,20 +73,21 @@ router.get(
       ...(view === 'takeover' ? { isHumanTakeover: true } : {}),
     };
 
-    const total = await prisma.conversation.count({ where });
-
-    const conversations = await prisma.conversation.findMany({
-      where,
-      include: {
-        messageHistory: {
-          orderBy: { createdAt: 'desc' },
-          take: 5, // Last 5 messages preview
+    const [total, conversations] = await Promise.all([
+      prisma.conversation.count({ where }),
+      prisma.conversation.findMany({
+        where,
+        include: {
+          messageHistory: {
+            orderBy: { createdAt: 'desc' },
+            take: 5, // Last 5 messages preview
+          },
         },
-      },
-      orderBy: { lastMessageAt: 'desc' },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
+        orderBy: { lastMessageAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
 
     const response: ApiResponse<PaginatedResponse<any>> = {
       success: true,
@@ -194,6 +196,41 @@ router.get(
     }
 
     res.end();
+  })
+);
+
+router.get(
+  '/business/:businessId/leads/analytics',
+  asyncHandler(async (req: Request, res: Response) => {
+    if (!req.user) throw new AuthenticationError();
+    const business = await prisma.business.findFirst({
+      where: { id: req.params.businessId, userId: req.user.userId },
+      select: { id: true },
+    });
+    if (!business) throw new NotFoundError('Business');
+
+    const periodDays = parseLeadAnalyticsPeriod(req.query.period);
+    const now = new Date();
+    const { previousStart } = getLeadAnalyticsWindow(periodDays, now);
+    const followUpCutoff = new Date(now.getTime() - 48 * 60 * 60 * 1000);
+    const [leads, needsFollowUp] = await prisma.$transaction([
+      prisma.lead.findMany({
+        where: { businessId: business.id, createdAt: { gte: previousStart, lte: now } },
+        select: { status: true, requestedService: true, createdAt: true },
+      }),
+      prisma.lead.count({
+        where: {
+          businessId: business.id,
+          status: { in: ['new', 'contacted'] },
+          updatedAt: { lte: followUpCutoff },
+        },
+      }),
+    ]);
+    res.json({
+      success: true,
+      data: buildLeadAnalytics(leads, periodDays, needsFollowUp, now),
+      timestamp: now.toISOString(),
+    });
   })
 );
 

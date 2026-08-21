@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { FileText, Send, X, Check, Globe, Sparkles } from 'lucide-react'
 import api from '@/lib/api'
+import Select from '@/components/ui/Select'
 
 export interface PredefinedTemplate {
   name: string
@@ -108,14 +109,14 @@ export function TemplatePickerModal({
     >
       <div className="w-full max-w-lg overflow-hidden rounded-[1.7rem] bg-white shadow-2xl transition-all">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#e7ebe8] px-6 py-5">
+        <div className="flex items-center justify-between border-b border-line px-6 py-5">
           <div className="flex items-center gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-[#e3efe8] text-[#174b3a]">
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-[#e3efe8] text-brand">
               <FileText size={18} />
             </span>
             <div>
-              <h3 className="font-semibold text-[#17201d]">Send WhatsApp Template</h3>
-              <p className="text-xs text-[#78837e]">
+              <h3 className="font-semibold text-ink">Send WhatsApp Template</h3>
+              <p className="text-xs text-muted">
                 Recipient: {customerName || `+${customerPhone}`}
               </p>
             </div>
@@ -123,7 +124,7 @@ export function TemplatePickerModal({
           <button
             onClick={onClose}
             disabled={sending}
-            className="rounded-full p-1.5 text-[#78837e] hover:bg-[#f2f4f2]"
+            className="rounded-full p-1.5 text-muted hover:bg-surface-subtle"
           >
             <X size={18} />
           </button>
@@ -133,7 +134,7 @@ export function TemplatePickerModal({
         <div className="space-y-5 p-6">
           {/* Template Selection */}
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[#78837e]">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-muted">
               Choose Approved Template
             </label>
             <div className="mt-2.5 space-y-2">
@@ -146,12 +147,12 @@ export function TemplatePickerModal({
                     onClick={() => setSelectedTemplate(tmpl.name)}
                     className={`w-full rounded-2xl border p-3.5 text-left transition-all ${
                       isSelected
-                        ? 'border-[#174b3a] bg-[#f2f7f4] shadow-xs'
-                        : 'border-[#e5e9e6] hover:bg-[#fafbf9]'
+                        ? 'border-brand bg-[#f2f7f4] shadow-xs'
+                        : 'border-line hover:bg-surface-subtle'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <p className="text-sm font-semibold text-[#17201d]">{tmpl.label}</p>
+                      <p className="text-sm font-semibold text-ink">{tmpl.label}</p>
                       <span className="font-mono text-[11px] text-[#6b7672]">
                         {tmpl.name}
                       </span>
@@ -166,12 +167,12 @@ export function TemplatePickerModal({
                 onClick={() => setSelectedTemplate('custom')}
                 className={`w-full rounded-2xl border p-3.5 text-left transition-all ${
                   isCustom
-                    ? 'border-[#174b3a] bg-[#f2f7f4] shadow-xs'
-                    : 'border-[#e5e9e6] hover:bg-[#fafbf9]'
+                    ? 'border-brand bg-[#f2f7f4] shadow-xs'
+                    : 'border-line hover:bg-surface-subtle'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <p className="text-sm font-semibold text-[#17201d]">Custom Approved Template</p>
+                  <p className="text-sm font-semibold text-ink">Custom Approved Template</p>
                   <span className="text-xs text-[#6b7672]">Meta registered name</span>
                 </div>
                 {isCustom && (
@@ -180,7 +181,7 @@ export function TemplatePickerModal({
                     value={customName}
                     onChange={(e) => setCustomName(e.target.value)}
                     placeholder="e.g. promo_march_offer"
-                    className="mt-3 w-full rounded-xl border border-[#d2dbd5] bg-white px-3.5 py-2 text-sm outline-none focus:border-[#174b3a]"
+                    className="mt-3 w-full rounded-xl border border-[#d2dbd5] bg-white px-3.5 py-2 text-sm outline-none focus:border-brand"
                     autoFocus
                   />
                 )}
@@ -189,29 +190,25 @@ export function TemplatePickerModal({
           </div>
 
           {/* Language Code */}
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#e5e9e6] bg-[#fafbf9] p-3.5">
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface-subtle p-3.5">
             <div className="flex items-center gap-2">
-              <Globe size={16} className="text-[#174b3a]" />
+              <Globe size={16} className="text-brand" />
               <span className="text-xs font-semibold text-[#27332f]">Template Language</span>
             </div>
-            <select
-              value={languageCode}
-              onChange={(e) => setLanguageCode(e.target.value)}
-              className="rounded-xl border border-[#d4dcd6] bg-white px-3 py-1.5 text-xs font-medium outline-none"
-            >
-              <option value="en">English (en)</option>
-              <option value="en_US">English US (en_US)</option>
-              <option value="ur">Urdu (ur)</option>
-              <option value="ar">Arabic (ar)</option>
-              <option value="es">Spanish (es)</option>
-              <option value="pt_BR">Portuguese (pt_BR)</option>
-            </select>
+            <Select ariaLabel="Template language" value={languageCode} onChange={setLanguageCode} className="w-48" buttonClassName="min-h-9 py-2 text-xs" options={[
+              { value: 'en', label: 'English (en)' },
+              { value: 'en_US', label: 'English US (en_US)' },
+              { value: 'ur', label: 'Urdu (ur)' },
+              { value: 'ar', label: 'Arabic (ar)' },
+              { value: 'es', label: 'Spanish (es)' },
+              { value: 'pt_BR', label: 'Portuguese (pt_BR)' },
+            ]} />
           </div>
 
           {/* Preview Text */}
           {currentTemplateObj && !isCustom && (
             <div className="rounded-2xl bg-[#f5f8f6] p-4 text-xs leading-5 text-[#3a4943]">
-              <span className="mb-1 block font-semibold text-[#174b3a]">Message Preview:</span>
+              <span className="mb-1 block font-semibold text-brand">Message Preview:</span>
               <p className="italic">&ldquo;{currentTemplateObj.previewText}&rdquo;</p>
             </div>
           )}
@@ -225,7 +222,7 @@ export function TemplatePickerModal({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-3 border-t border-[#e7ebe8] bg-[#fafbf9] px-6 py-4">
+        <div className="flex items-center justify-end gap-3 border-t border-line bg-surface-subtle px-6 py-4">
           <button
             onClick={onClose}
             disabled={sending}
@@ -236,7 +233,7 @@ export function TemplatePickerModal({
           <button
             onClick={handleSend}
             disabled={sending || !activeTemplateName}
-            className="inline-flex items-center gap-2 rounded-full bg-[#174b3a] px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#11382b] disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#11382b] disabled:opacity-50"
           >
             {success ? (
               <>
