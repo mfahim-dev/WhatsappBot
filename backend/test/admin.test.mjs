@@ -83,14 +83,14 @@ test('payment verification route passes the authenticated website owner identity
   const app = appWith('/api/admin', createAdminRouter(service));
   const token = generateToken({ userId: admin.id, email: admin.email, role: 'ADMIN' });
   const response = await request(app).patch('/api/admin/payments/payment-1/verify')
-    .set('Cookie', `wa_admin_session=${token}`).send({ status: 'succeeded' });
+    .set('Cookie', `wa_admin_session=${token}`).send({ status: 'succeeded', fundsVerified: true });
   assert.equal(response.status, 200);
   assert.deepEqual(calls[0].slice(0, 3), [admin.id, admin.email, 'payment-1']);
 });
 
 test('admin payment approval updates payment, business, and audit log in one transaction', async () => {
   const events = [];
-  const payment = { id: 'payment-1', businessId: 'business-1', referenceId: 'INV-1', transactionRef: 'RAAST-1', amount: 12000, planId: 'pilot', status: 'pending', business: { name: 'Clinic' } };
+  const payment = { id: 'payment-1', businessId: 'business-1', referenceId: 'INV-1', transactionRef: 'RAAST-1', payerName: 'Customer', paidAt: new Date('2026-08-21T10:00:00Z'), paidAmount: 12000, paymentProofData: 'data:image/png;base64,proof', proofFileName: 'receipt.png', amount: 12000, planId: 'pilot', status: 'pending', business: { name: 'Clinic' } };
   const tx = {
     payment: {
       findUnique: async () => payment,
@@ -101,8 +101,26 @@ test('admin payment approval updates payment, business, and audit log in one tra
   };
   const db = { $transaction: async (callback) => { events.push(['transaction-start']); const result = await callback(tx); events.push(['transaction-end']); return result; } };
   const service = new AdminService(db);
-  const result = await service.verifyPayment(admin.id, admin.email, payment.id, { status: 'succeeded' });
+  const result = await service.verifyPayment(admin.id, admin.email, payment.id, { status: 'succeeded', fundsVerified: true });
   assert.equal(result.status, 'succeeded');
   assert.deepEqual(events.map(([name]) => name), ['transaction-start', 'payment', 'business', 'audit', 'transaction-end']);
   assert.equal(events[2][1].monthlyMessageLimit, 1000);
+});
+
+test('admin tenant quota override updates entitlement and records an audit event', async () => {
+  const events = [];
+  const existing = { id: 'business-1', name: 'Clinic', subscriptionPlanId: null, monthlyMessageLimit: 100 };
+  const tx = {
+    business: {
+      findUnique: async () => existing,
+      update: async ({ data }) => { events.push(['business', data]); return { ...existing, ...data }; },
+    },
+    adminAuditLog: { create: async ({ data }) => { events.push(['audit', data]); return data; } },
+  };
+  const service = new AdminService({ $transaction: async (callback) => callback(tx) });
+  const result = await service.updateTenantPlan(admin.id, admin.email, existing.id, { planId: 'growth', monthlyMessageLimit: 5000, isActive: true });
+  assert.equal(result.subscriptionPlanId, 'growth');
+  assert.equal(result.monthlyMessageLimit, 5000);
+  assert.equal(events[1][1].action, 'override_plan');
+  assert.equal(events[1][1].details.previousQuota, 100);
 });

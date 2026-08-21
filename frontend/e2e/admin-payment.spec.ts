@@ -11,6 +11,12 @@ test('website owner signs in and confirms a manual payment', async ({ page }) =>
     planId: 'pilot',
     paymentMethod: 'raast',
     transactionRef: 'RAAST-987654',
+    payerName: 'E2E Customer',
+    paidAt: new Date().toISOString(),
+    paidAmount: 12000,
+    proofFileName: 'receipt.png',
+    proofMimeType: 'image/png',
+    hasPaymentProof: true,
     customerNotes: null,
     amount: 12000,
     currency: 'PKR',
@@ -31,16 +37,18 @@ test('website owner signs in and confirms a manual payment', async ({ page }) =>
     approved = true
     return json(route, { success: true, data: { payment: { ...payment, status: 'succeeded' } } })
   })
+  await page.route('**/api/admin/payments/payment-1/proof', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('receipt') }))
 
   await page.goto('/admin/login')
   await page.getByLabel('Admin Email Address').fill(admin.email)
   await page.getByLabel('Owner Password').fill('StrongPassword123!')
-  await page.getByRole('button', { name: 'Sign In to Admin Console' }).click()
+  await page.getByRole('button', { name: 'Sign in to Control Center' }).click()
   await expect(page).toHaveURL(/\/admin$/)
   await page.getByRole('link', { name: 'Payments' }).click()
   await expect(page.getByText('RAAST-987654')).toBeVisible()
-  await page.getByRole('button', { name: 'Approve' }).click()
-  await page.getByRole('button', { name: 'Confirm and activate' }).click()
+  await page.getByRole('button', { name: 'Review' }).click()
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button', { name: 'Verify funds and activate' }).click()
   await expect(page.getByText('E2E Clinic activated successfully.')).toBeVisible()
   expect(approved).toBe(true)
 })

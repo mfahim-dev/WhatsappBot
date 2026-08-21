@@ -100,6 +100,8 @@ ENCRYPTION_SECRET="PASTE_A_SECOND_DIFFERENT_RANDOM_VALUE_HERE"
 FRONTEND_URL="http://localhost:3000"
 MANUAL_PAYMENT_ACCOUNT_TITLE="YOUR ACCOUNT TITLE"
 MANUAL_PAYMENT_BANK_NAME="YOUR BANK NAME"
+MANUAL_PAYMENT_ACCOUNT_NUMBER="YOUR ACCOUNT NUMBER"
+MANUAL_PAYMENT_IBAN="YOUR IBAN"
 MANUAL_PAYMENT_RAAST_ID="YOUR RAAST ID"
 ```
 
@@ -109,7 +111,7 @@ Generate `JWT_SECRET` and `ENCRYPTION_SECRET` separately with `openssl rand -hex
 
 When upgrading an existing installation, keep the current `JWT_SECRET`, add `ENCRYPTION_SECRET`, and start the backend once. Startup migrates legacy `enc:v1` WhatsApp tokens to `enc:v2`. Rotate `JWT_SECRET` only after that migration has completed.
 
-Anthropic and Meta variables may remain empty until those integrations are tested. Configure all three `MANUAL_PAYMENT_*` values before allowing customers to request paid activation; the backend refuses to create a payment request when they are missing.
+Anthropic and Meta variables may remain empty until those integrations are tested. In development, clearly marked dummy Raast and bank details are shown when manual payment values are empty. Production never falls back to dummy payment data: configure account title plus the Raast ID for Raast, and account title, bank name, account number, and IBAN for bank transfers before allowing customers to request paid activation.
 
 ### 3. Configure the frontend
 

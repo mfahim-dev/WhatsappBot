@@ -67,8 +67,7 @@ export function createBillingRouter(
       const business = await ownedBusiness(req);
       const payment = await service.submitTransaction(
         business.id,
-        req.body?.paymentId,
-        req.body?.transactionRef
+        req.body || {}
       );
       const response: ApiResponse = {
         success: true,

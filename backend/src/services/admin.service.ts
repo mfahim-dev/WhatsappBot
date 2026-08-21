@@ -1,6 +1,7 @@
 import { prisma } from '../config/database.js';
 import { MANUAL_PLANS, ManualPlanId, toPublicPayment } from './billing.service.js';
 import { ConflictError, NotFoundError, ValidationError } from '../utils/errors.js';
+import { decryptSecret } from '../utils/secrets.js';
 
 export class AdminService {
   constructor(private readonly db = prisma) {}
@@ -47,11 +48,14 @@ export class AdminService {
     adminUserId: string,
     adminEmail: string,
     paymentId: string,
-    payload: { status: 'succeeded' | 'rejected'; rejectionReason?: string }
+    payload: { status: 'succeeded' | 'rejected'; rejectionReason?: string; fundsVerified?: boolean }
   ) {
     const rejectionReason = payload.rejectionReason?.trim();
     if (payload.status === 'rejected' && !rejectionReason) {
       throw new ValidationError('A rejection reason is required');
+    }
+    if (payload.status === 'succeeded' && payload.fundsVerified !== true) {
+      throw new ValidationError('You must confirm the funds in the receiving account before approval');
     }
 
     return this.db.$transaction(async (tx) => {
@@ -61,7 +65,9 @@ export class AdminService {
       });
       if (!payment) throw new NotFoundError('Payment');
       if (payment.status !== 'pending') throw new ConflictError('This payment has already been reviewed');
-      if (!payment.transactionRef) throw new ValidationError('The customer has not submitted a transaction reference');
+      if (!payment.transactionRef || !payment.paymentProofData || !payment.payerName || !payment.paidAt || payment.paidAmount !== payment.amount) {
+        throw new ValidationError('Complete payment evidence is required before this invoice can be reviewed');
+      }
 
       const verifiedAt = new Date();
       const updatedPayment = await tx.payment.update({
@@ -98,6 +104,10 @@ export class AdminService {
           details: {
             referenceId: payment.referenceId,
             transactionRef: payment.transactionRef,
+            payerName: payment.payerName,
+            paidAt: payment.paidAt.toISOString(),
+            paidAmount: payment.paidAmount,
+            receiptFileName: payment.proofFileName,
             amount: payment.amount,
             planId: payment.planId,
             status: payload.status,
@@ -144,6 +154,91 @@ export class AdminService {
       totalAiRepliesThisMonth: aiRepliesAggregate._sum.messagesUsedThisMonth || 0,
       estimatedMrrPkr,
       activePlanBreakdown: { free, pilot, growth },
+    };
+  }
+
+  async listTenants() {
+    return this.db.business.findMany({
+      select: {
+        id: true,
+        name: true,
+        industry: true,
+        isActive: true,
+        subscriptionStatus: true,
+        subscriptionPlanId: true,
+        monthlyMessageLimit: true,
+        messagesUsedThisMonth: true,
+        billingCycleStart: true,
+        createdAt: true,
+        whatsappPhoneNumber: true,
+        user: { select: { id: true, fullName: true, email: true, phone: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async updateTenantPlan(
+    adminUserId: string,
+    adminEmail: string,
+    businessId: string,
+    payload: { planId?: unknown; monthlyMessageLimit?: unknown; isActive?: unknown }
+  ) {
+    const planId = payload.planId;
+    if (planId !== 'free' && planId !== 'pilot' && planId !== 'growth') throw new ValidationError('Plan must be free, pilot, or growth');
+    if (!Number.isInteger(payload.monthlyMessageLimit) || Number(payload.monthlyMessageLimit) < 0 || Number(payload.monthlyMessageLimit) > 1_000_000) {
+      throw new ValidationError('Monthly quota must be between 0 and 1,000,000');
+    }
+    if (typeof payload.isActive !== 'boolean') throw new ValidationError('Tenant active status is required');
+    const isActive = payload.isActive;
+
+    return this.db.$transaction(async (tx) => {
+      const existing = await tx.business.findUnique({ where: { id: businessId } });
+      if (!existing) throw new NotFoundError('Business');
+      const updated = await tx.business.update({
+        where: { id: businessId },
+        data: {
+          subscriptionStatus: planId === 'free' ? 'free' : 'active',
+          subscriptionPlanId: planId === 'free' ? null : planId,
+          monthlyMessageLimit: Number(payload.monthlyMessageLimit),
+          isActive,
+        },
+        select: { id: true, name: true, subscriptionStatus: true, subscriptionPlanId: true, monthlyMessageLimit: true, isActive: true },
+      });
+      await tx.adminAuditLog.create({
+        data: {
+          adminId: adminUserId,
+          adminEmail,
+          action: 'override_plan',
+          targetType: 'business',
+          targetId: businessId,
+          details: {
+            businessName: existing.name,
+            previousPlan: existing.subscriptionPlanId || 'free',
+            nextPlan: planId,
+            previousQuota: existing.monthlyMessageLimit,
+            nextQuota: Number(payload.monthlyMessageLimit),
+            isActive,
+          },
+        },
+      });
+      return updated;
+    });
+  }
+
+  async getPaymentProof(paymentId: string) {
+    const payment = await this.db.payment.findUnique({
+      where: { id: paymentId },
+      select: { paymentProofData: true, proofMimeType: true, proofFileName: true },
+    });
+    if (!payment?.paymentProofData || !payment.proofMimeType) throw new NotFoundError('Payment receipt');
+    const proofData = decryptSecret(payment.paymentProofData);
+    const marker = ';base64,';
+    const offset = proofData.indexOf(marker);
+    if (offset < 0) throw new NotFoundError('Payment receipt');
+    return {
+      buffer: Buffer.from(proofData.slice(offset + marker.length), 'base64'),
+      mimeType: payment.proofMimeType,
+      fileName: payment.proofFileName || 'payment-receipt',
     };
   }
 

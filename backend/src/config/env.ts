@@ -29,6 +29,8 @@ export const env = {
   // Manual pilot billing
   MANUAL_PAYMENT_ACCOUNT_TITLE: process.env.MANUAL_PAYMENT_ACCOUNT_TITLE || '',
   MANUAL_PAYMENT_BANK_NAME: process.env.MANUAL_PAYMENT_BANK_NAME || '',
+  MANUAL_PAYMENT_ACCOUNT_NUMBER: process.env.MANUAL_PAYMENT_ACCOUNT_NUMBER || '',
+  MANUAL_PAYMENT_IBAN: process.env.MANUAL_PAYMENT_IBAN || '',
   MANUAL_PAYMENT_RAAST_ID: process.env.MANUAL_PAYMENT_RAAST_ID || '',
   FRONTEND_URL: process.env.FRONTEND_URL || 'http://localhost:3000',
 

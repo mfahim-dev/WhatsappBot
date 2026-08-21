@@ -22,7 +22,7 @@ export function createApp() {
   app.use(cors({ origin: env.FRONTEND_URL, credentials: true }));
   app.use(requestMonitoring);
   app.use(express.json({
-    limit: '1mb',
+    limit: '3mb',
     verify: (req, _res, buffer) => {
       (req as express.Request).rawBody = Buffer.from(buffer);
     },

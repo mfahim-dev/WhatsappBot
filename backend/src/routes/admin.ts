@@ -7,7 +7,7 @@ import { ApiResponse } from '../types/index.js';
 import { ValidationError } from '../utils/errors.js';
 
 type AdminService = Pick<typeof adminService,
-  'getUsageOverview' | 'listPendingPayments' | 'listAllPayments' | 'verifyPayment' | 'getAdminAuditLog'
+  'getUsageOverview' | 'listPendingPayments' | 'listAllPayments' | 'verifyPayment' | 'getAdminAuditLog' | 'listTenants' | 'updateTenantPlan' | 'getPaymentProof'
 >;
 
 export function createAdminRouter(service: AdminService = adminService) {
@@ -41,6 +41,7 @@ export function createAdminRouter(service: AdminService = adminService) {
     const payment = await service.verifyPayment(req.user!.userId, req.user!.email, req.params.id, {
       status: req.body.status,
       rejectionReason: req.body.rejectionReason,
+      fundsVerified: req.body.fundsVerified,
     });
     const response: ApiResponse = {
       success: true,
@@ -53,6 +54,24 @@ export function createAdminRouter(service: AdminService = adminService) {
       timestamp: new Date().toISOString(),
     };
     res.status(200).json(response);
+  }));
+
+  router.get('/payments/:id/proof', asyncHandler(async (req: Request, res: Response) => {
+    const proof = await service.getPaymentProof(req.params.id);
+    res.setHeader('Content-Type', proof.mimeType);
+    res.setHeader('Content-Disposition', `inline; filename="${proof.fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.status(200).send(proof.buffer);
+  }));
+
+  router.get('/tenants', asyncHandler(async (_req: Request, res: Response) => {
+    const data = await service.listTenants();
+    res.status(200).json({ success: true, data, timestamp: new Date().toISOString() } satisfies ApiResponse);
+  }));
+
+  router.patch('/tenants/:id/plan', asyncHandler(async (req: Request, res: Response) => {
+    const data = await service.updateTenantPlan(req.user!.userId, req.user!.email, req.params.id, req.body || {});
+    res.status(200).json({ success: true, data, timestamp: new Date().toISOString() } satisfies ApiResponse);
   }));
 
   router.get('/logs', asyncHandler(async (req: Request, res: Response) => {

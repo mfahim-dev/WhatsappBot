@@ -191,6 +191,12 @@ model Payment {
   planId          String    @default("pilot")
   paymentMethod   String    @default("raast")
   transactionRef  String?
+  payerName       String?
+  paidAt          DateTime?
+  paidAmount      Int?
+  proofFileName   String?
+  proofMimeType   String?
+  paymentProofData String? @db.Text // Encrypted admin-only receipt evidence; excluded from all list/public responses
   customerNotes   String?   @map("notes") @db.Text
   legacyReceiptData String? @map("receiptUrl") @db.Text // Preserved for old records; never returned or written
   amount          Int       // whole PKR

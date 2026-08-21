@@ -147,6 +147,20 @@ export interface Lead {
 
 export type LeadStats = Record<LeadStatus | 'total' | 'open', number>
 
+export interface LeadAnalytics {
+  periodDays: 7 | 30 | 90
+  totalLeads: number
+  previousPeriodLeads: number
+  growthRate: number | null
+  leadToWinRate: number
+  closedWinRate: number
+  qualificationRate: number
+  needsFollowUp: number
+  statusCounts: LeadStats
+  leadsPerDay: Array<{ date: string; count: number }>
+  topServices: Array<{ service: string; count: number; percentage: number }>
+}
+
 export interface WebhookEvent {
   id: string
   businessId: string
@@ -164,6 +178,12 @@ export interface Payment {
   planId: 'pilot' | 'growth' | string
   paymentMethod: 'raast' | 'bank_transfer' | string
   transactionRef: string | null
+  payerName: string | null
+  paidAt: ISODateString | null
+  paidAmount: number | null
+  proofFileName: string | null
+  proofMimeType: string | null
+  hasPaymentProof: boolean
   customerNotes: string | null
   amount: number
   currency: string
@@ -186,7 +206,11 @@ export interface BillingInfo {
   manualPaymentDetails: {
     accountTitle: string
     bank: string
+    accountNumber: string
+    iban: string
     raastId: string
+    isDemo: boolean
+    demoMethods?: Array<'raast' | 'bank_transfer'>
   } | null
 }
 
@@ -243,6 +267,26 @@ export interface AdminUsageOverview {
     free: number
     pilot: number
     growth: number
+  }
+}
+
+export interface AdminTenantItem {
+  id: string
+  name: string
+  industry: string
+  isActive: boolean
+  subscriptionStatus: string
+  subscriptionPlanId: string | null
+  monthlyMessageLimit: number
+  messagesUsedThisMonth: number
+  billingCycleStart: ISODateString
+  createdAt: ISODateString
+  whatsappPhoneNumber: string | null
+  user: {
+    id: string
+    fullName: string
+    email: string
+    phone: string | null
   }
 }
 

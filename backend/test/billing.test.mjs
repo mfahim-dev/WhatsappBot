@@ -51,14 +51,16 @@ test('transaction submission is scoped to the authenticated business owner', asy
   const app = createApp(service, businesses);
   const cookie = `wa_session=${generateToken({ userId: user.id, email: user.email, role: 'OWNER' })}`;
   const response = await request(app).post('/api/billing/business-1/submit-transaction')
-    .set('Cookie', cookie).send({ paymentId: 'payment-1', transactionRef: 'RAAST-123' });
+    .set('Cookie', cookie).send({ paymentId: 'payment-1', transactionRef: 'RAAST-123', payerName: 'Customer' });
   assert.equal(response.status, 200);
-  assert.deepEqual(calls[0], [business.id, 'payment-1', 'RAAST-123']);
+  assert.deepEqual(calls[0], [business.id, { paymentId: 'payment-1', transactionRef: 'RAAST-123', payerName: 'Customer' }]);
 });
 
 test('legacy receipt images are stripped from every public payment response', () => {
-  const payment = toPublicPayment({ id: 'payment-1', referenceId: 'INV-1', legacyReceiptData: 'data:image/png;base64,secret' });
+  const payment = toPublicPayment({ id: 'payment-1', referenceId: 'INV-1', legacyReceiptData: 'data:image/png;base64,secret', paymentProofData: 'data:image/png;base64,private' });
   assert.equal(payment.id, 'payment-1');
   assert.equal(payment.referenceId, 'INV-1');
   assert.equal('legacyReceiptData' in payment, false);
+  assert.equal('paymentProofData' in payment, false);
+  assert.equal(payment.hasPaymentProof, true);
 });
