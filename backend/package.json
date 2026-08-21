@@ -17,12 +17,15 @@
     "db:studio": "node --env-file=.env.local ./node_modules/prisma/build/index.js studio",
     "db:generate": "prisma generate",
     "create-admin": "node --env-file=.env.local ./node_modules/tsx/dist/cli.mjs src/scripts/createAdmin.ts",
+    "backup": "./scripts/backup-database.sh",
+    "backup:verify": "./scripts/verify-backup.sh",
     "lint": "eslint src --ext .ts",
     "type-check": "tsc --noEmit",
     "test": "npm run build && node --test test/*.test.mjs"
   },
   "dependencies": {
     "@prisma/client": "^5.8.0",
+    "@sentry/node": "^10.70.0",
     "axios": "^1.6.2",
     "bcryptjs": "^2.4.3",
     "bullmq": "^5.0.0",

@@ -31,6 +31,13 @@ export const env = {
   MANUAL_PAYMENT_BANK_NAME: process.env.MANUAL_PAYMENT_BANK_NAME || '',
   MANUAL_PAYMENT_RAAST_ID: process.env.MANUAL_PAYMENT_RAAST_ID || '',
   FRONTEND_URL: process.env.FRONTEND_URL || 'http://localhost:3000',
+
+  // Observability (optional locally, recommended in production)
+  LOG_LEVEL: process.env.LOG_LEVEL || (process.env.NODE_ENV === 'production' ? 'info' : 'debug'),
+  SENTRY_DSN: process.env.SENTRY_DSN || '',
+  SENTRY_ENVIRONMENT: process.env.SENTRY_ENVIRONMENT || process.env.NODE_ENV || 'development',
+  SENTRY_RELEASE: process.env.SENTRY_RELEASE || '',
+  SENTRY_TRACES_SAMPLE_RATE: Math.min(1, Math.max(0, Number(process.env.SENTRY_TRACES_SAMPLE_RATE || '0.1'))),
 };
 
 // Validate on startup

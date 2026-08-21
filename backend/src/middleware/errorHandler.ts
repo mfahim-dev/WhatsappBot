@@ -9,14 +9,16 @@ export function errorHandler(
   res: Response,
   next: NextFunction
 ) {
-  logger.error('Error:', {
-    message: err.message,
-    stack: err.stack,
-    url: req.url,
-    method: req.method,
-  });
-
   if (err instanceof AppError) {
+    const metadata = {
+      code: err.code,
+      statusCode: err.statusCode,
+      url: req.url,
+      method: req.method,
+    };
+    if (err.statusCode >= 500) logger.error(err.message, { ...metadata, stack: err.stack });
+    else logger.warn(err.message, metadata);
+
     const response: ApiResponse = {
       success: false,
       error: {
@@ -30,6 +32,13 @@ export function errorHandler(
   }
 
   // Unknown error
+  logger.error('Unhandled application error', {
+    message: err.message,
+    stack: err.stack,
+    url: req.url,
+    method: req.method,
+  });
+
   const response: ApiResponse = {
     success: false,
     error: {

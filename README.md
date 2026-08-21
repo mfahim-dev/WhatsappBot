@@ -34,6 +34,10 @@ The local application foundation is working:
 - dedicated website-owner payment verification at `/admin/login`
 - atomic plan activation and an administrator payment audit log
 - encrypted WhatsApp access tokens at rest
+- structured production logs with request IDs and dependency readiness checks
+- optional Sentry error reporting for the API, worker, and Next.js frontend
+- encrypted PostgreSQL backups with checksum verification and optional S3-compatible upload
+- public Privacy Policy and Terms of Service pages
 
 Neon, Upstash, the backend health endpoint, and the frontend have been verified. The dashboard simulator can test saved business facts, lead capture, and human handoff without Meta verification. Live AI and WhatsApp messaging still require Anthropic and Meta credentials.
 
@@ -154,8 +158,10 @@ Open:
 A successful health response is:
 
 ```json
-{"status":"ok","service":"whatsapp-assistant-api"}
+{"status":"ok","service":"whatsapp-assistant-api","timestamp":"2026-08-21T12:00:00.000Z","uptimeSeconds":42}
 ```
+
+The deeper readiness check at <http://localhost:3001/health/ready> verifies PostgreSQL and Redis. It returns HTTP `503` when either dependency is unavailable, without exposing connection strings or provider error details.
 
 ## Verification commands
 
@@ -174,6 +180,97 @@ npm run build
 ```
 
 The backend suite covers authentication cookies and session lifecycle, protected business CRUD, exact Meta webhook signature verification, lead workflows, message status updates, and the extracted BullMQ message processor. The frontend Vitest suite covers authentication UI behavior and active-business persistence. Playwright runs the critical onboarding, assistant simulator, and lead-stage update journeys in Chrome with isolated API fixtures, so it does not modify Neon or Upstash data.
+
+## Production monitoring and error reporting
+
+Production logs are written as structured JSON to stdout so the deployment platform can retain, search, and alert on them. Every API response includes an `x-request-id`; completed requests log that identifier, status, route, and duration without logging request bodies, authentication cookies, WhatsApp tokens, or database URLs.
+
+Create one Sentry project for the backend and one for the frontend, then configure the deployment environments. Sentry remains completely disabled when its DSN is empty.
+
+Backend:
+
+```env
+LOG_LEVEL=info
+SENTRY_DSN="YOUR_BACKEND_SENTRY_DSN"
+SENTRY_ENVIRONMENT=production
+SENTRY_RELEASE="YOUR_GIT_COMMIT_SHA"
+SENTRY_TRACES_SAMPLE_RATE=0.1
+```
+
+Frontend:
+
+```env
+SENTRY_DSN="YOUR_FRONTEND_SENTRY_DSN"
+NEXT_PUBLIC_SENTRY_DSN="YOUR_FRONTEND_SENTRY_DSN"
+SENTRY_ENVIRONMENT=production
+NEXT_PUBLIC_SENTRY_ENVIRONMENT=production
+SENTRY_RELEASE="YOUR_GIT_COMMIT_SHA"
+NEXT_PUBLIC_SENTRY_RELEASE="YOUR_GIT_COMMIT_SHA"
+SENTRY_TRACES_SAMPLE_RATE=0.1
+NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE=0.1
+```
+
+Set `SENTRY_ORG`, `SENTRY_PROJECT`, and the secret `SENTRY_AUTH_TOKEN` only in the frontend build environment to upload production source maps. Never prefix the auth token with `NEXT_PUBLIC_`. Without the token, application error reporting still works, but minified browser stack traces will be less readable.
+
+After deployment:
+
+1. Point an external uptime monitor at `https://YOUR_API_DOMAIN/health/ready` every 5 minutes and alert after two consecutive failures.
+2. Configure Sentry alerts for new errors, repeated worker failures, and error-rate spikes.
+3. Verify a deliberate test error in a non-production environment before relying on alerts.
+4. Retain the host’s structured logs and restrict log access to the website owner or authorized operators.
+
+## Database backups and restore checks
+
+Use two recovery layers for production PostgreSQL:
+
+1. In Neon, enable an appropriate restore window and create a manual snapshot before every schema change or high-risk deployment.
+2. Run the encrypted `pg_dump` workflow on a schedule and copy it to storage outside Neon. The local application host should not be the only copy, because many hosts have ephemeral disks.
+
+Install PostgreSQL client tools so `pg_dump` and `pg_restore` are available. On macOS with Homebrew:
+
+```bash
+brew install libpq
+brew link --force libpq
+```
+
+Generate a strong backup passphrase once, store it in a password manager and the scheduler’s secret store, and do not keep the only copy beside the backups:
+
+```bash
+openssl rand -base64 48
+```
+
+Configure `backend/.env.local` locally or the equivalent scheduler secrets in production:
+
+```env
+BACKUP_DIR="./backups"
+BACKUP_RETENTION_DAYS=30
+BACKUP_ENCRYPTION_PASSPHRASE="A_LONG_RANDOM_VALUE"
+BACKUP_S3_URI="s3://YOUR_PRIVATE_BUCKET/whatsapp-assistant"
+```
+
+`BACKUP_S3_URI` is optional, but production needs an off-host copy. It works with the AWS CLI and S3-compatible providers; configure the provider’s normal AWS credentials and endpoint outside the repository. The command creates a custom-format PostgreSQL archive, encrypts it with AES-256 and PBKDF2, writes a SHA-256 checksum, uploads both files when configured, and removes only matching local backup files older than the retention period.
+
+```bash
+cd backend
+npm run backup
+npm run backup:verify -- ./backups/whatsapp-assistant-YYYYMMDDTHHMMSSZ.dump.enc
+```
+
+Schedule the backup at least daily for a live pilot and run `backup:verify` on a downloaded off-site copy at least monthly. A backup is not considered working until its checksum, decryption, archive listing, and a test restore into a separate non-production database have succeeded. Never test restoration directly against the production database.
+
+## Legal pages and launch details
+
+The public legal pages are available at `/privacy` and `/terms`; signup links to both. They describe the platform’s current data flow and pilot billing model, including Meta/WhatsApp, optional Anthropic processing, Neon, Upstash, Sentry, business-controlled customer conversations, clinic safety limits, and backup retention.
+
+Set these frontend server environment values before public launch:
+
+```env
+LEGAL_OPERATOR_NAME="YOUR REGISTERED NAME OR TRADING NAME"
+LEGAL_CONTACT_EMAIL="privacy@your-domain.com"
+LEGAL_JURISDICTION="YOUR GOVERNING COUNTRY/PROVINCE/STATE"
+```
+
+The included text is a practical product-specific draft, not legal advice. Before accepting paying customers, have a qualified lawyer review it for the operator’s actual legal identity, Pakistan and target-market privacy/consumer rules, clinic or health-data obligations, refund policy, tax position, cross-border processing, and any required data-processing agreement with business customers.
 
 ## Test Assistant simulator
 

@@ -1,4 +1,5 @@
 import { Worker } from 'bullmq';
+import * as Sentry from '@sentry/node';
 import { getRedisClient } from '../config/redis.js';
 import { prisma } from '../config/database.js';
 import { whatsappService } from '../services/whatsapp.service.js';
@@ -152,7 +153,10 @@ export async function startMessageProcessor() {
     concurrency: 5,
   });
   worker.on('completed', (job) => logger.info(`Job ${job.id} completed`));
-  worker.on('failed', (job, error) => logger.error(`Job ${job?.id} failed: ${error.message}`));
+  worker.on('failed', (job, error) => {
+    logger.error('Message processor job failed', { jobId: job?.id, error: error.message, stack: error.stack });
+    Sentry.captureException(error, { tags: { worker: QUEUE_NAMES.MESSAGE_PROCESSOR, jobId: String(job?.id || 'unknown') } });
+  });
   logger.info('Message processor worker started');
   return worker;
 }

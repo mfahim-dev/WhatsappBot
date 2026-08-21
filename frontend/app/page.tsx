@@ -13,9 +13,11 @@ export default function Home() {
     <main className="overflow-hidden">
       <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6 lg:px-10">
         <Link href="/" className="flex items-center gap-3 font-semibold tracking-tight"><span className="grid h-10 w-10 place-items-center rounded-full bg-[#174b3a] text-white"><Sparkles size={18} /></span>WhatsApp Assistant</Link>
-        <nav className="hidden items-center gap-8 text-sm text-[#52605b] md:flex">
+        <nav className="hidden items-center gap-6 text-sm text-[#52605b] md:flex lg:gap-8">
           <a href="#how-it-works" className="hover:text-[#174b3a]">How it works</a>
           <a href="#customize" className="hover:text-[#174b3a]">Customize</a>
+          <Link href="/privacy" className="hover:text-[#174b3a]">Privacy</Link>
+          <Link href="/terms" className="hover:text-[#174b3a]">Terms</Link>
           <Link href="/login" className="hover:text-[#174b3a]">Sign in</Link>
           <Link href="/signup" className="rounded-full bg-[#174b3a] px-5 py-2.5 font-medium text-white hover:bg-[#0f392b]">Start pilot</Link>
         </nav>
@@ -59,7 +61,7 @@ export default function Home() {
       </section>
 
       <section className="mx-auto grid max-w-7xl gap-12 px-6 py-24 lg:grid-cols-2 lg:px-10"><div><p className="text-sm font-semibold uppercase tracking-[.2em] text-[#b65e48]">Designed for trust</p><h2 className="display-font mt-4 text-4xl sm:text-5xl">Useful answers without made-up business facts.</h2></div><div className="grid gap-4 sm:grid-cols-2"><div className="rounded-3xl bg-[#f0e9df] p-6"><Settings2 className="text-[#174b3a]" /><h3 className="mt-8 font-semibold">Industry templates</h3><p className="mt-2 text-sm leading-6 text-[#66716d]">Start with relevant behavior, then customize products, services, tone, policies, and lead questions.</p></div><div className="rounded-3xl bg-[#dfece5] p-6"><UsersRound className="text-[#174b3a]" /><h3 className="mt-8 font-semibold">Human when it matters</h3><p className="mt-2 text-sm leading-6 text-[#66716d]">Customers can request a person, and staff can pause or resume automation at any time.</p></div></div></section>
-      <footer className="border-t border-[#e1e4e1] px-6 py-8 lg:px-10"><div className="mx-auto flex max-w-7xl flex-col justify-between gap-3 text-sm text-[#66716d] sm:flex-row"><span>WhatsApp Assistant · Pilot MVP</span><span>Customizable for service, retail, booking, and sales businesses</span></div></footer>
+      <footer className="border-t border-[#e1e4e1] px-6 py-8 lg:px-10"><div className="mx-auto flex max-w-7xl flex-col justify-between gap-4 text-sm text-[#66716d] sm:flex-row"><span>WhatsApp Assistant · Pilot MVP</span><div className="flex flex-wrap gap-5"><span>Customizable for service, retail, booking, and sales businesses</span><Link href="/privacy" className="hover:text-[#174b3a]">Privacy</Link><Link href="/terms" className="hover:text-[#174b3a]">Terms</Link></div></div></footer>
     </main>
   )
 }

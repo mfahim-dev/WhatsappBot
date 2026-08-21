@@ -19,37 +19,29 @@ const colors = {
 
 winston.addColors(colors);
 
-const format = winston.format.combine(
+const readableFormat = winston.format.combine(
   winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss:ms' }),
-  winston.format.printf((info) => `${info.timestamp} ${info.level}: ${info.message}`)
+  winston.format.errors({ stack: true }),
+  winston.format.splat(),
+  winston.format.printf((info) => {
+    const { timestamp, level, message, ...metadata } = info;
+    const details = Object.keys(metadata).length > 0 ? ` ${JSON.stringify(metadata)}` : '';
+    return `${timestamp} ${level}: ${message}${details}`;
+  })
 );
 
 const transports: winston.transport[] = [
   new winston.transports.Console({
-    format: winston.format.combine(
-      winston.format.colorize({ all: true }),
-      format
-    ),
+    format: env.NODE_ENV === 'production'
+      ? winston.format.combine(winston.format.timestamp(), winston.format.errors({ stack: true }), winston.format.json())
+      : winston.format.combine(winston.format.colorize({ all: true }), readableFormat),
   }),
 ];
 
-if (env.NODE_ENV === 'production') {
-  transports.push(
-    new winston.transports.File({
-      filename: 'logs/error.log',
-      level: 'error',
-      format,
-    }),
-    new winston.transports.File({
-      filename: 'logs/all.log',
-      format,
-    })
-  );
-}
-
 export const logger = winston.createLogger({
-  level: env.NODE_ENV === 'production' ? 'warn' : 'debug',
+  level: env.LOG_LEVEL,
   levels,
-  format,
+  format: readableFormat,
+  defaultMeta: { service: 'whatsapp-assistant-api' },
   transports,
 });

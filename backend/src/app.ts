@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import * as Sentry from '@sentry/node';
 import { env } from './config/env.js';
 import authRoutes from './routes/auth.js';
 import businessRoutes from './routes/business.js';
@@ -11,12 +12,15 @@ import eventsRoutes from './routes/events.js';
 import adminRoutes from './routes/admin.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { webhookRateLimit } from './middleware/rateLimits.js';
+import { requestMonitoring } from './middleware/requestMonitoring.js';
+import { checkDependencies } from './services/health.js';
 
 export function createApp() {
   const app = express();
   if (env.NODE_ENV === 'production') app.set('trust proxy', 1);
 
   app.use(cors({ origin: env.FRONTEND_URL, credentials: true }));
+  app.use(requestMonitoring);
   app.use(express.json({
     limit: '1mb',
     verify: (req, _res, buffer) => {
@@ -25,7 +29,22 @@ export function createApp() {
   }));
 
   app.get('/health', (_req, res) => {
-    res.json({ status: 'ok', service: 'whatsapp-assistant-api' });
+    res.json({
+      status: 'ok',
+      service: 'whatsapp-assistant-api',
+      timestamp: new Date().toISOString(),
+      uptimeSeconds: Math.round(process.uptime()),
+    });
+  });
+  app.get('/health/ready', async (_req, res) => {
+    const result = await checkDependencies();
+    res.status(result.ready ? 200 : 503).json({
+      status: result.ready ? 'ready' : 'not_ready',
+      service: 'whatsapp-assistant-api',
+      checks: result.checks,
+      durationMs: result.durationMs,
+      timestamp: new Date().toISOString(),
+    });
   });
   app.use('/api/auth', authRoutes);
   app.use('/api/businesses', businessRoutes);
@@ -36,6 +55,7 @@ export function createApp() {
   app.use('/api/billing', billingRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/simulator', simulatorRoutes);
+  if (env.SENTRY_DSN) Sentry.setupExpressErrorHandler(app);
   app.use(errorHandler);
   return app;
 }

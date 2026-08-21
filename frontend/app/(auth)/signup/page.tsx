@@ -30,12 +30,10 @@ export default function SignupPage() {
         { name: 'phone', label: 'Phone', type: 'tel', placeholder: 'Phone (Optional)', required: false },
       ]}
       footer={
-        <p className="text-center text-gray-600">
-          Already have an account?{' '}
-          <Link href="/login" className="text-primary font-semibold hover:underline">
-            Sign In
-          </Link>
-        </p>
+        <div className="space-y-4 text-center text-gray-600">
+          <p className="text-xs leading-5">By creating an account, you agree to the <Link href="/terms" className="font-medium text-[#174b3a] underline">Terms of Service</Link> and acknowledge the <Link href="/privacy" className="font-medium text-[#174b3a] underline">Privacy Policy</Link>.</p>
+          <p>Already have an account?{' '}<Link href="/login" className="text-primary font-semibold hover:underline">Sign In</Link></p>
+        </div>
       }
     />
   )
