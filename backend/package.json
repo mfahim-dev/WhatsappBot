@@ -16,6 +16,7 @@
     "db:migrate": "node --env-file=.env.local ./node_modules/prisma/build/index.js migrate dev",
     "db:studio": "node --env-file=.env.local ./node_modules/prisma/build/index.js studio",
     "db:generate": "prisma generate",
+    "create-admin": "node --env-file=.env.local ./node_modules/tsx/dist/cli.mjs src/scripts/createAdmin.ts",
     "lint": "eslint src --ext .ts",
     "type-check": "tsc --noEmit",
     "test": "npm run build && node --test test/*.test.mjs"

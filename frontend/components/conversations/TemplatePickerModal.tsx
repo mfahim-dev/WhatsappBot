@@ -212,7 +212,7 @@ export function TemplatePickerModal({
           {currentTemplateObj && !isCustom && (
             <div className="rounded-2xl bg-[#f5f8f6] p-4 text-xs leading-5 text-[#3a4943]">
               <span className="mb-1 block font-semibold text-[#174b3a]">Message Preview:</span>
-              <p className="italic">"{currentTemplateObj.previewText}"</p>
+              <p className="italic">&ldquo;{currentTemplateObj.previewText}&rdquo;</p>
             </div>
           )}
 

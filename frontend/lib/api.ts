@@ -14,11 +14,14 @@ api.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401) {
       const requestUrl = String(error.config?.url || '')
-      const isAuthAttempt = requestUrl.endsWith('/auth/login') || requestUrl.endsWith('/auth/signup')
-      if (!isAuthAttempt && typeof window !== 'undefined' && window.location.pathname !== '/login') {
+      const isAdminRequest = requestUrl.includes('/admin') || requestUrl.includes('/auth/admin-')
+      const isAuthAttempt = requestUrl.endsWith('/auth/login') || requestUrl.endsWith('/auth/signup') || requestUrl.endsWith('/auth/admin-login')
+      const destination = isAdminRequest || (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin'))
+        ? '/admin/login'
+        : '/login'
+      if (!isAuthAttempt && typeof window !== 'undefined' && window.location.pathname !== destination) {
         // Axios interceptors run outside React, so the Next.js router is unavailable here.
-        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-        window.location.assign('/login')
+        window.location.assign(destination)
       }
     }
     throw error.response?.data || error

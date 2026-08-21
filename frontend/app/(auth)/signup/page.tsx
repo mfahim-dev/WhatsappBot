@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import api from '@/lib/api'
 import AuthForm from '@/components/auth/AuthForm'
@@ -31,9 +32,9 @@ export default function SignupPage() {
       footer={
         <p className="text-center text-gray-600">
           Already have an account?{' '}
-          <a href="/login" className="text-primary font-semibold hover:underline">
+          <Link href="/login" className="text-primary font-semibold hover:underline">
             Sign In
-          </a>
+          </Link>
         </p>
       }
     />

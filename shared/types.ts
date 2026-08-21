@@ -24,11 +24,14 @@ export interface StructuredKnowledge {
   faqs: KnowledgeFaq[]
 }
 
+export type UserRole = 'OWNER' | 'ADMIN'
+
 export interface User {
   id: string
   email: string
   fullName: string
   phone: string | null
+  role: UserRole
   createdAt: ISODateString
   updatedAt: ISODateString
 }
@@ -66,7 +69,7 @@ export interface Business {
   updatedAt: ISODateString
 }
 
-export type PublicBusiness = Omit<Business, 'whatsappAccessToken'> & {
+export type PublicBusiness = Omit<Business, 'whatsappAccessToken' | 'stripeCustomerId'> & {
   setupCompletion: number
   _count?: { conversations: number; leads: number }
 }
@@ -157,22 +160,34 @@ export interface WebhookEvent {
 export interface Payment {
   id: string
   businessId: string
-  stripePaymentId: string
+  referenceId: string
+  planId: 'pilot' | 'growth' | string
+  paymentMethod: 'raast' | 'bank_transfer' | string
+  transactionRef: string | null
+  customerNotes: string | null
   amount: number
   currency: string
   status: string
+  verifiedBy: string | null
+  verifiedAt: ISODateString | null
+  rejectionReason: string | null
   createdAt: ISODateString
   updatedAt: ISODateString
 }
 
 export interface BillingInfo {
-  subscription: { status: string }
+  subscription: { status: string; planId: string | null }
   usage: {
     messagesUsedThisMonth: number
     monthlyMessageLimit: number
     percentageUsed: number
   }
   billingCycleStart: ISODateString
+  manualPaymentDetails: {
+    accountTitle: string
+    bank: string
+    raastId: string
+  } | null
 }
 
 export interface AiProviderStatus {
@@ -198,4 +213,46 @@ export interface ApiResponse<T = unknown> {
     details?: Record<string, unknown>
   }
   timestamp: string
+}
+
+// ============= ADMIN PORTAL TYPES =============
+export interface AdminPaymentItem extends Payment {
+  business?: {
+    id: string
+    name: string
+    industry: string
+    whatsappPhoneNumber?: string | null
+    subscriptionPlanId?: string | null
+    subscriptionStatus?: string
+    user?: {
+      id: string
+      email: string
+      fullName: string
+      phone?: string | null
+    }
+  }
+}
+
+export interface AdminUsageOverview {
+  totalBusinesses: number
+  activeBusinesses: number
+  pendingPaymentsCount: number
+  totalAiRepliesThisMonth: number
+  estimatedMrrPkr: number
+  activePlanBreakdown: {
+    free: number
+    pilot: number
+    growth: number
+  }
+}
+
+export interface AdminAuditLogItem {
+  id: string
+  adminId: string
+  adminEmail: string
+  action: string
+  targetType: string
+  targetId: string
+  details?: Record<string, JsonValue>
+  createdAt: ISODateString
 }

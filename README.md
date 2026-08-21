@@ -30,6 +30,9 @@ The local application foundation is working:
 - Redis/BullMQ background message processing
 - AI responses grounded in business-approved information
 - monthly message limits and a managed-pilot plan view
+- manual bank/Raast payment requests with transaction-reference submission
+- dedicated website-owner payment verification at `/admin/login`
+- atomic plan activation and an administrator payment audit log
 - encrypted WhatsApp access tokens at rest
 
 Neon, Upstash, the backend health endpoint, and the frontend have been verified. The dashboard simulator can test saved business facts, lead capture, and human handoff without Meta verification. Live AI and WhatsApp messaging still require Anthropic and Meta credentials.
@@ -91,6 +94,9 @@ REDIS_URL="rediss://default:YOUR_UPSTASH_PASSWORD@YOUR_ENDPOINT.upstash.io:6379"
 JWT_SECRET="PASTE_THE_RANDOM_VALUE_HERE"
 ENCRYPTION_SECRET="PASTE_A_SECOND_DIFFERENT_RANDOM_VALUE_HERE"
 FRONTEND_URL="http://localhost:3000"
+MANUAL_PAYMENT_ACCOUNT_TITLE="YOUR ACCOUNT TITLE"
+MANUAL_PAYMENT_BANK_NAME="YOUR BANK NAME"
+MANUAL_PAYMENT_RAAST_ID="YOUR RAAST ID"
 ```
 
 Copy the complete Upstash TCP connection URL using the console's copy button. Do not copy masked asterisks, the REST URL, or the REST token. Never commit `.env.local` or paste credentials into issues, documentation, or chat.
@@ -99,7 +105,7 @@ Generate `JWT_SECRET` and `ENCRYPTION_SECRET` separately with `openssl rand -hex
 
 When upgrading an existing installation, keep the current `JWT_SECRET`, add `ENCRYPTION_SECRET`, and start the backend once. Startup migrates legacy `enc:v1` WhatsApp tokens to `enc:v2`. Rotate `JWT_SECRET` only after that migration has completed.
 
-Anthropic, Meta, and billing variables may remain empty until those integrations are tested.
+Anthropic and Meta variables may remain empty until those integrations are tested. Configure all three `MANUAL_PAYMENT_*` values before allowing customers to request paid activation; the backend refuses to create a payment request when they are missing.
 
 ### 3. Configure the frontend
 
@@ -203,6 +209,38 @@ Verification token: the value of WHATSAPP_WEBHOOK_VERIFY_TOKEN
 
 Business Setup stores each business's WhatsApp number, Meta phone-number ID, WhatsApp Business Account ID, and access token. Configure `META_APP_SECRET` before production; unsigned webhook payloads are accepted only during development.
 
+## Manual pilot billing and website-owner login
+
+The pilot deliberately uses bank or Raast transfers instead of Stripe or another paid gateway:
+
+1. A customer selects Pilot or Growth on **Plan & usage**.
+2. The backend creates one pending invoice and shows the configured payment details.
+3. The customer transfers the exact amount and submits the bank/Raast transaction reference.
+4. The website owner checks that reference in their own bank account.
+5. The owner signs in at <http://localhost:3000/admin/login> and approves or rejects the payment.
+6. Approval updates the payment, activates the plan, resets the billing-cycle start, and records the decision in one database transaction.
+
+There is no receipt-image upload and no secret-header approval endpoint. Ordinary business accounts cannot enter the owner console, and the owner session uses a separate `httpOnly` cookie.
+
+Create the single website-owner account by adding these values to `backend/.env.local`:
+
+```env
+ADMIN_EMAIL="owner@example.com"
+ADMIN_PASSWORD="USE_A_STRONG_UNIQUE_PASSWORD"
+ADMIN_NAME="Website Owner"
+```
+
+Then run:
+
+```bash
+cd backend
+npm run db:generate
+npm run db:push
+npm run create-admin
+```
+
+The password is read from `.env.local`, not a command argument, so it is not stored in shell history. Remove `ADMIN_PASSWORD` from `.env.local` after the account is created. Keep `/admin/login` private and use it only for the website owner.
+
 ## Pilot success criteria
 
 1. A customer asks about an approved service, price, policy, location, or business hour.
@@ -211,4 +249,4 @@ Business Setup stores each business's WhatsApp number, Meta phone-number ID, Wha
 4. A request for a person enables human takeover.
 5. Staff can reply from the inbox and later resume the assistant.
 
-Billing remains managed for the first pilot businesses. Use invoices and bank or Raast transfers until the offer and retention are validated, then add automated SaaS subscriptions and Meta Embedded Signup.
+Billing remains manually managed for the first pilot businesses. Add an automated payment gateway only after the offer and retention are validated, then add Meta Embedded Signup.

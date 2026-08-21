@@ -32,6 +32,7 @@ export class AuthService {
     const token = generateToken({
       userId: user.id,
       email: user.email,
+      role: user.role,
     });
 
     return {
@@ -39,6 +40,7 @@ export class AuthService {
         id: user.id,
         email: user.email,
         fullName: user.fullName,
+        role: user.role,
       },
       token,
     };
@@ -64,6 +66,7 @@ export class AuthService {
     const token = generateToken({
       userId: user.id,
       email: user.email,
+      role: user.role,
     });
 
     return {
@@ -71,6 +74,7 @@ export class AuthService {
         id: user.id,
         email: user.email,
         fullName: user.fullName,
+        role: user.role,
       },
       token,
     };
@@ -84,6 +88,7 @@ export class AuthService {
         email: true,
         fullName: true,
         phone: true,
+        role: true,
         createdAt: true,
         businesses: {
           select: {

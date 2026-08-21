@@ -318,7 +318,7 @@ export class BusinessService {
   }
 
   toPublicBusiness<T extends Record<string, any>>(business: T) {
-    const { whatsappAccessToken: _token, ...safeBusiness } = business;
+    const { whatsappAccessToken: _token, stripeCustomerId: _billingProviderId, ...safeBusiness } = business;
     return {
       ...safeBusiness,
       setupCompletion: this.calculateSetupCompletion(safeBusiness),

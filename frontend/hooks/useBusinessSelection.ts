@@ -50,13 +50,26 @@ export function useBusinessSelection() {
   }, [])
 
   useEffect(() => {
-    void load()
+    let isMounted = true
+    fetchBusinessesCached()
+      .then((items) => {
+        if (!isMounted) return
+        setBusinesses(items)
+        const resolved = resolveActiveBusiness(items)?.id || ''
+        setBusinessId(resolved)
+        setLoading(false)
+      })
+      .catch(() => {
+        if (isMounted) setLoading(false)
+      })
+
     const changed = () => setBusinessId(getActiveBusinessId())
     window.addEventListener(ACTIVE_BUSINESS_EVENT, changed)
     return () => {
+      isMounted = false
       window.removeEventListener(ACTIVE_BUSINESS_EVENT, changed)
     }
-  }, [load])
+  }, [])
 
   return {
     businesses,

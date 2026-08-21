@@ -9,12 +9,18 @@ datasource db {
 }
 
 // ============= AUTHENTICATION =============
+enum Role {
+  OWNER
+  ADMIN
+}
+
 model User {
   id            String     @id @default(cuid())
   email         String     @unique
   passwordHash  String
   fullName      String
   phone         String?
+  role          Role       @default(OWNER)
   
   // Relationships
   businesses    Business[]
@@ -25,6 +31,7 @@ model User {
   updatedAt     DateTime   @updatedAt
   
   @@index([email])
+  @@index([role])
 }
 
 // ============= BUSINESS CONFIG =============
@@ -58,7 +65,7 @@ model Business {
   isBotPaused           Boolean  @default(false)
   
   // Billing
-  stripeCustomerId      String?  @unique
+  stripeCustomerId      String?  @unique // Reserved for a future payment-gateway migration
   subscriptionStatus    String   @default("free") // "free", "active", "canceled"
   subscriptionPlanId    String?
   monthlyMessageLimit   Int      @default(100)    // Free tier limit
@@ -174,21 +181,46 @@ model Lead {
   @@index([customerPhone])
 }
 
-// ============= PAYMENTS (for Stripe webhooks) =============
+// ============= MANUAL PILOT PAYMENTS =============
 model Payment {
-  id              String   @id @default(cuid())
+  id              String    @id @default(cuid())
   businessId      String
-  business        Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  
-  // Stripe info
-  stripePaymentId String   @unique
-  amount          Int      // in cents
-  currency        String   @default("PKR")
-  status          String   // "pending", "succeeded", "failed"
-  
+  business        Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  referenceId     String    @unique @map("stripePaymentId")
+  planId          String    @default("pilot")
+  paymentMethod   String    @default("raast")
+  transactionRef  String?
+  customerNotes   String?   @map("notes") @db.Text
+  legacyReceiptData String? @map("receiptUrl") @db.Text // Preserved for old records; never returned or written
+  amount          Int       // whole PKR
+  currency        String    @default("PKR")
+  status          String    // "pending", "succeeded", "failed", "rejected"
+
+  // Verification tracking
+  verifiedBy      String?   // User.id of Admin
+  verifiedAt      DateTime?
+  rejectionReason String?   @db.Text
+
   // Timestamps
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
   @@index([businessId])
+  @@index([status])
+}
+
+// ============= ADMIN AUDIT LOG =============
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  adminId    String
+  adminEmail String
+  action     String   // "verify_payment", "reject_payment", "override_plan", "toggle_bot"
+  targetType String   // "payment", "business"
+  targetId   String
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([adminId])
+  @@index([targetType, targetId])
 }

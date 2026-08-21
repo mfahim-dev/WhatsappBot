@@ -26,9 +26,10 @@ export const env = {
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
   ENCRYPTION_SECRET: process.env.ENCRYPTION_SECRET!,
 
-  // Stripe
-  STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY || '',
-  STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET || '',
+  // Manual pilot billing
+  MANUAL_PAYMENT_ACCOUNT_TITLE: process.env.MANUAL_PAYMENT_ACCOUNT_TITLE || '',
+  MANUAL_PAYMENT_BANK_NAME: process.env.MANUAL_PAYMENT_BANK_NAME || '',
+  MANUAL_PAYMENT_RAAST_ID: process.env.MANUAL_PAYMENT_RAAST_ID || '',
   FRONTEND_URL: process.env.FRONTEND_URL || 'http://localhost:3000',
 };
 

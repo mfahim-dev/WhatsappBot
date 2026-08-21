@@ -3,6 +3,7 @@
 export interface AuthPayload {
   userId: string;
   email: string;
+  role?: 'OWNER' | 'ADMIN' | string;
   businessId?: string;
 }
 

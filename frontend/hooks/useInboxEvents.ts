@@ -23,7 +23,10 @@ export function useInboxEvents(
   handlerOrOptions?: InboxEventHandler | InboxEventsOptions
 ) {
   const handlerRef = useRef(handlerOrOptions)
-  handlerRef.current = handlerOrOptions
+
+  useEffect(() => {
+    handlerRef.current = handlerOrOptions
+  })
 
   useEffect(() => {
     if (!businessId) return

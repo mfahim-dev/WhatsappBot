@@ -1,8 +1,9 @@
 'use client'
 
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, ArrowRight, Bot, Building2, Check, CheckCircle2, ClipboardList, KeyRound, MapPin, MessageSquareText, Pause, Play, Plus, Save, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bot, Building2, Check, CheckCircle2, ClipboardList, KeyRound, MapPin, MessageSquareText, Pause, Play, Plus, Save, Sparkles, Trash2, Zap } from 'lucide-react'
 import api from '@/lib/api'
 import type { BusinessConfigurationInput, PublicBusiness } from '@shared/types'
 import { resolveActiveBusiness } from '@/lib/activeBusiness'
@@ -173,7 +174,105 @@ function OfferingsStep({ form, set }: StepProps) {
 function OperationsStep({ form, set }: StepProps) { return <StepIntro icon={<MapPin />} title="Help customers find and contact you" text="Add the exact location and schedule staff can reliably honour."><Field label="Business address" required value={form.address} onChange={(value) => set('address', value)} placeholder="Building, street, area, city" /><Area label="Opening hours" value={form.openingHours} onChange={(value) => set('openingHours', value)} placeholder={'Monday–Saturday: 10am–7pm\nSunday: Closed'} /><Field label="Escalation contact (optional)" value={form.emergencyContact} onChange={(value) => set('emergencyContact', value)} placeholder="+92 300 0000000" /></StepIntro> }
 function LeadsStep({ form, set }: StepProps) { return <StepIntro icon={<ClipboardList />} title="Define what to collect from interested customers" text="These instructions guide the assistant when someone wants to book, order, request a quote, or speak to staff."><Area rows={8} label="Lead or booking instructions" value={form.bookingInstructions} onChange={(value) => set('bookingInstructions', value)} placeholder="Ask for the customer's name, interested service, preferred date and time, and phone number. Tell them staff will confirm availability." /><Tip>Avoid asking for sensitive medical or payment information in the first WhatsApp conversation.</Tip></StepIntro> }
 function AssistantStep({ form, set }: StepProps) { return <StepIntro icon={<Bot />} title="Choose how the assistant communicates" text="Keep the name friendly, the welcome message short, and custom rules specific."><div className="grid gap-5 sm:grid-cols-2"><Field label="Assistant name" required value={form.assistantName} onChange={(value) => set('assistantName', value)} placeholder="Business Assistant" /><Select label="Conversation language" value={form.language} onChange={(value) => set('language', value)} options={[['english', 'English'], ['urdu', 'Urdu'], ['roman_urdu', 'Roman Urdu']]} /></div><Area label="Welcome message" value={form.welcomeMessage} onChange={(value) => set('welcomeMessage', value)} placeholder="Thank you for contacting us. How can we help you today?" /><Area rows={5} label="Additional assistant rules (optional)" value={form.systemPrompt} onChange={(value) => set('systemPrompt', value)} placeholder="For example: Keep replies warm and concise. Always offer a staff follow-up for treatment questions." /></StepIntro> }
-function ReviewStep({ form, set, businessId, readiness }: StepProps & { businessId: string | null; readiness: number }) { return <div className="space-y-7"><div className="rounded-2xl bg-[#174b3a] p-6 text-white"><div className="flex items-center justify-between"><div><p className="text-sm text-[#b9d0c6]">Profile readiness</p><p className="mt-1 text-4xl font-semibold">{readiness}%</p></div><CheckCircle2 size={36} className="text-[#b9dec9]" /></div><p className="mt-4 text-sm leading-6 text-[#c7ddd3]">{readiness === 100 ? 'Your business profile is ready for simulator testing.' : 'Complete the missing information before testing customer questions.'}</p></div><div className="grid gap-4 sm:grid-cols-2"><Summary label="Business" value={form.name} /><Summary label="Business type" value={industries.find(([value]) => value === form.industry)?.[1] || form.industry} /><Summary label="Assistant" value={form.assistantName} /><Summary label="Language" value={form.language.replace('_', ' ')} /></div><section className="rounded-2xl border border-[#dfe4e0] p-6"><div className="flex items-start gap-3"><KeyRound className="mt-1 text-[#174b3a]" /><div><h3 className="font-semibold">WhatsApp connection is optional for now</h3><p className="mt-1 text-sm leading-6 text-[#74807b]">You can test the assistant without Meta. Add these values only after Meta verification succeeds.</p></div></div><div className="mt-6 grid gap-5 sm:grid-cols-2"><Field label="Business WhatsApp number" value={form.whatsappPhoneNumber} onChange={(value) => set('whatsappPhoneNumber', value.replace(/\D/g, ''))} placeholder="923001234567" /><Field label="Phone number ID" value={form.whatsappPhoneNumberId} onChange={(value) => set('whatsappPhoneNumberId', value)} placeholder="From Meta WhatsApp setup" /><Field label="Business account ID" value={form.whatsappBusinessId} onChange={(value) => set('whatsappBusinessId', value)} placeholder="WhatsApp Business Account ID" /><Field type="password" label="Permanent access token" value={form.whatsappAccessToken} onChange={(value) => set('whatsappAccessToken', value)} placeholder={businessId ? 'Leave blank to keep existing token' : 'Meta access token'} /></div></section>{businessId && <button type="button" onClick={() => set('isBotPaused', !form.isBotPaused)} className={`inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold ${form.isBotPaused ? 'bg-[#e7eee9] text-[#174b3a]' : 'bg-[#f8e7e1] text-[#9b4b38]'}`}>{form.isBotPaused ? <Play size={16} /> : <Pause size={16} />}{form.isBotPaused ? 'Resume assistant after save' : 'Pause assistant after save'}</button>}</div> }
+function ReviewStep({ form, set, businessId, readiness }: StepProps & { businessId: string | null; readiness: number }) {
+  const [showAdvanced, setShowAdvanced] = useState(Boolean(form.whatsappPhoneNumber || form.whatsappPhoneNumberId))
+  const isConnected = Boolean(form.whatsappPhoneNumber && form.whatsappPhoneNumberId)
+
+  return (
+    <div className="space-y-7">
+      <div className="rounded-2xl bg-[#174b3a] p-6 text-white">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm text-[#b9d0c6]">Profile readiness</p>
+            <p className="mt-1 text-4xl font-semibold">{readiness}%</p>
+          </div>
+          <CheckCircle2 size={36} className="text-[#b9dec9]" />
+        </div>
+        <p className="mt-4 text-sm leading-6 text-[#c7ddd3]">
+          {readiness === 100
+            ? 'Your business profile is fully configured and ready for free simulator testing.'
+            : 'Complete the missing information to ensure high-accuracy responses.'}
+        </p>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Summary label="Business" value={form.name} />
+        <Summary label="Business type" value={industries.find(([value]) => value === form.industry)?.[1] || form.industry} />
+        <Summary label="Assistant" value={form.assistantName} />
+        <Summary label="Language" value={form.language.replace('_', ' ')} />
+      </div>
+
+      {/* Option B: Free Sandbox vs Live WhatsApp Integration */}
+      <section className="rounded-2xl border border-[#dfe4e0] bg-[#fafbf9] p-6">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3">
+            <span className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl ${isConnected ? 'bg-[#e2f2e8] text-[#1c6346]' : 'bg-[#eef5f1] text-[#174b3a]'}`}>
+              {isConnected ? <CheckCircle2 size={20} /> : <Sparkles size={20} />}
+            </span>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="font-semibold text-[#17201d]">
+                  {isConnected ? 'WhatsApp Cloud API Connected' : 'Free Simulator Sandbox Active'}
+                </h3>
+                <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${isConnected ? 'bg-[#e2f2e8] text-[#1c6346]' : 'bg-[#edf3ef] text-[#2b5d49]'}`}>
+                  {isConnected ? `+${form.whatsappPhoneNumber}` : 'Free Tier'}
+                </span>
+              </div>
+              <p className="mt-1 text-xs leading-5 text-[#6c7873]">
+                {isConnected
+                  ? 'Your live WhatsApp business number is active and answering incoming customer queries.'
+                  : 'You can test customer questions in the Test Assistant for free. When you are ready to connect a real WhatsApp number, activate your Pilot Plan.'}
+              </p>
+            </div>
+          </div>
+
+          {!isConnected && (
+            <Link
+              href="/dashboard/billing"
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#174b3a] px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#10372b]"
+            >
+              <Zap size={14} /> Activate Live WhatsApp
+            </Link>
+          )}
+        </div>
+
+        {/* Developer / Custom Meta Credentials Toggle */}
+        <div className="mt-6 border-t border-[#e8ebe8] pt-4">
+          <button
+            type="button"
+            onClick={() => setShowAdvanced(!showAdvanced)}
+            className="flex items-center gap-2 text-xs font-semibold text-[#506059] hover:text-[#174b3a]"
+          >
+            <KeyRound size={14} />
+            <span>{showAdvanced ? 'Hide Meta Cloud API credentials' : 'Advanced: Configure custom Meta Cloud API credentials'}</span>
+          </button>
+
+          {showAdvanced && (
+            <div className="mt-4 grid gap-5 sm:grid-cols-2 rounded-2xl bg-white p-5 border border-[#e1e6e2]">
+              <Field label="Business WhatsApp number" value={form.whatsappPhoneNumber} onChange={(value) => set('whatsappPhoneNumber', value.replace(/\D/g, ''))} placeholder="923001234567" />
+              <Field label="Phone number ID" value={form.whatsappPhoneNumberId} onChange={(value) => set('whatsappPhoneNumberId', value)} placeholder="From Meta WhatsApp setup" />
+              <Field label="Business account ID" value={form.whatsappBusinessId} onChange={(value) => set('whatsappBusinessId', value)} placeholder="WhatsApp Business Account ID" />
+              <Field type="password" label="Permanent access token" value={form.whatsappAccessToken} onChange={(value) => set('whatsappAccessToken', value)} placeholder={businessId ? 'Leave blank to keep existing token' : 'Meta access token'} />
+            </div>
+          )}
+        </div>
+      </section>
+
+      {businessId && (
+        <button
+          type="button"
+          onClick={() => set('isBotPaused', !form.isBotPaused)}
+          className={`inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold ${
+            form.isBotPaused ? 'bg-[#e7eee9] text-[#174b3a]' : 'bg-[#f8e7e1] text-[#9b4b38]'
+          }`}
+        >
+          {form.isBotPaused ? <Play size={16} /> : <Pause size={16} />}
+          {form.isBotPaused ? 'Resume assistant after save' : 'Pause assistant after save'}
+        </button>
+      )}
+    </div>
+  )
+}
 
 type StepProps = { form: FormState; set: <K extends keyof FormState>(key: K, value: FormState[K]) => void }
 function StepIntro({ icon, title, text, children }: { icon: ReactNode; title: string; text: string; children: ReactNode }) { return <div><div className="flex items-start gap-4"><span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#e3eee7] text-[#174b3a]">{icon}</span><div><h3 className="text-xl font-semibold">{title}</h3><p className="mt-1 max-w-2xl text-sm leading-6 text-[#74807b]">{text}</p></div></div><div className="mt-8 space-y-6">{children}</div></div> }

@@ -2,6 +2,7 @@ import { CookieOptions, Response } from 'express';
 import { env } from '../config/env.js';
 
 export const AUTH_COOKIE_NAME = 'wa_session';
+export const ADMIN_COOKIE_NAME = 'wa_admin_session';
 
 export function getAuthCookieOptions(): CookieOptions {
   return {
@@ -20,6 +21,15 @@ export function setAuthCookie(res: Response, token: string) {
 export function clearAuthCookie(res: Response) {
   const { maxAge: _maxAge, ...options } = getAuthCookieOptions();
   res.clearCookie(AUTH_COOKIE_NAME, options);
+}
+
+export function setAdminAuthCookie(res: Response, token: string) {
+  res.cookie(ADMIN_COOKIE_NAME, token, getAuthCookieOptions());
+}
+
+export function clearAdminAuthCookie(res: Response) {
+  const { maxAge: _maxAge, ...options } = getAuthCookieOptions();
+  res.clearCookie(ADMIN_COOKIE_NAME, options);
 }
 
 export function readCookie(cookieHeader: string | undefined, name: string): string | undefined {

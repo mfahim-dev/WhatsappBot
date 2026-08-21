@@ -1,77 +1,88 @@
-import { Router, Request, Response } from 'express';
-import { asyncHandler } from '../middleware/errorHandler.js';
+import { Request, Response, Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
+import { asyncHandler } from '../middleware/errorHandler.js';
+import { billingService } from '../services/billing.service.js';
 import { businessService } from '../services/business.service.js';
-import { prisma } from '../config/database.js';
 import { ApiResponse } from '../types/index.js';
 import { AuthenticationError } from '../utils/errors.js';
 
-const router = Router();
+type BillingService = Pick<typeof billingService,
+  'getBillingInfo' | 'listPayments' | 'requestActivation' | 'submitTransaction'
+>;
+type BusinessOwnershipService = Pick<typeof businessService, 'getBusinessById'>;
 
-// All routes require authentication
-router.use(authMiddleware);
+export function createBillingRouter(
+  service: BillingService = billingService,
+  businesses: BusinessOwnershipService = businessService
+) {
+  const router = Router();
+  router.use(authMiddleware);
 
-// GET: Billing info for business
-router.get(
-  '/:businessId/info',
-  asyncHandler(async (req: Request, res: Response) => {
+  async function ownedBusiness(req: Request) {
     if (!req.user) throw new AuthenticationError();
+    return businesses.getBusinessById(req.params.businessId, req.user.userId);
+  }
 
-    const business = await businessService.getBusinessById(
-      req.params.businessId,
-      req.user.userId
-    );
+  router.get(
+    '/:businessId/info',
+    asyncHandler(async (req: Request, res: Response) => {
+      const business = await ownedBusiness(req);
+      const data = await service.getBillingInfo(business.id);
+      const response: ApiResponse = { success: true, data, timestamp: new Date().toISOString() };
+      res.status(200).json(response);
+    })
+  );
 
-    const response: ApiResponse = {
-      success: true,
-      data: {
-        subscription: {
-          status: business.subscriptionStatus,
-          planId: business.subscriptionPlanId,
+  router.get(
+    '/:businessId/payments',
+    asyncHandler(async (req: Request, res: Response) => {
+      const business = await ownedBusiness(req);
+      const data = await service.listPayments(business.id);
+      const response: ApiResponse = { success: true, data, timestamp: new Date().toISOString() };
+      res.status(200).json(response);
+    })
+  );
+
+  router.post(
+    '/:businessId/request-activation',
+    asyncHandler(async (req: Request, res: Response) => {
+      const business = await ownedBusiness(req);
+      const { payment, paymentDetails } = await service.requestActivation(business.id, req.body || {});
+      const response: ApiResponse = {
+        success: true,
+        data: {
+          payment,
+          paymentDetails,
+          message: 'Payment request created. Transfer the exact amount, then submit the transaction reference below.',
         },
-        usage: {
-          messagesUsedThisMonth: business.messagesUsedThisMonth,
-          monthlyMessageLimit: business.monthlyMessageLimit,
-          percentageUsed: Math.round(
-            (business.messagesUsedThisMonth / business.monthlyMessageLimit) *
-              100
-          ),
+        timestamp: new Date().toISOString(),
+      };
+      res.status(201).json(response);
+    })
+  );
+
+  router.post(
+    '/:businessId/submit-transaction',
+    asyncHandler(async (req: Request, res: Response) => {
+      const business = await ownedBusiness(req);
+      const payment = await service.submitTransaction(
+        business.id,
+        req.body?.paymentId,
+        req.body?.transactionRef
+      );
+      const response: ApiResponse = {
+        success: true,
+        data: {
+          payment,
+          message: 'Transaction reference submitted. The website owner will verify the transfer before activation.',
         },
-        billingCycleStart: business.billingCycleStart,
-      },
-      timestamp: new Date().toISOString(),
-    };
+        timestamp: new Date().toISOString(),
+      };
+      res.status(200).json(response);
+    })
+  );
 
-    res.status(200).json(response);
-  })
-);
+  return router;
+}
 
-// GET: Latest payments
-router.get(
-  '/:businessId/payments',
-  asyncHandler(async (req: Request, res: Response) => {
-    if (!req.user) throw new AuthenticationError();
-
-    // Verify ownership
-    const business = await businessService.getBusinessById(
-      req.params.businessId,
-      req.user.userId
-    );
-
-    const payments = await prisma.payment.findMany({
-      where: { businessId: req.params.businessId },
-      orderBy: { createdAt: 'desc' },
-      take: 10,
-    });
-
-    const response: ApiResponse = {
-      success: true,
-      data: payments,
-      timestamp: new Date().toISOString(),
-    };
-
-    res.status(200).json(response);
-  })
-);
-
-export default router;
+export default createBillingRouter();

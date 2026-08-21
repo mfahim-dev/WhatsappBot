@@ -31,13 +31,11 @@ interface AnalyticsData {
 export default function DashboardPage() {
   const { business, loading } = useBusinessSelection()
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null)
-  const [analyticsLoading, setAnalyticsLoading] = useState(true)
+  const [loadedBusinessId, setLoadedBusinessId] = useState<string | null>(null)
+  const analyticsLoading = Boolean(business?.id && loadedBusinessId !== business.id)
 
   useEffect(() => {
-    if (!business?.id) {
-      setAnalyticsLoading(false)
-      return
-    }
+    if (!business?.id) return
 
     let active = true
     const loadAnalytics = async () => {
@@ -49,11 +47,11 @@ export default function DashboardPage() {
       } catch (err) {
         console.error('Failed to load analytics:', err)
       } finally {
-        if (active) setAnalyticsLoading(false)
+        if (active) setLoadedBusinessId(business.id)
       }
     }
 
-    loadAnalytics()
+    void loadAnalytics()
     return () => {
       active = false
     }
