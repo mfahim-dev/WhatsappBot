@@ -8,7 +8,7 @@ import type { BusinessDashboardSummary } from '@shared/types'
 let cachedBusinesses: BusinessDashboardSummary[] | null = null
 let fetchPromise: Promise<BusinessDashboardSummary[]> | null = null
 let cacheTimestamp = 0
-const CACHE_TTL_MS = 5000
+const CACHE_TTL_MS = 60_000
 
 async function fetchBusinessesCached(force = false): Promise<BusinessDashboardSummary[]> {
   const now = Date.now()

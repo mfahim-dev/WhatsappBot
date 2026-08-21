@@ -3,11 +3,13 @@
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, ArrowRight, Bot, Building2, Check, CheckCircle2, ClipboardList, KeyRound, MapPin, MessageSquareText, Pause, Play, Plus, Save, Sparkles, Trash2, Zap } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bot, Building2, Check, CheckCircle2, ClipboardList, Eye, EyeOff, KeyRound, MapPin, MessageSquareText, Pause, Play, Plus, Save, Sparkles, Trash2, Zap } from 'lucide-react'
 import api from '@/lib/api'
 import type { BusinessConfigurationInput, PublicBusiness } from '@shared/types'
 import { resolveActiveBusiness } from '@/lib/activeBusiness'
 import { useBusinessSelection } from '@/hooks/useBusinessSelection'
+import CustomSelect from '@/components/ui/Select'
+import { peekQuery, queryOnce } from '@/lib/queryCache'
 
 type FormState = BusinessConfigurationInput
 
@@ -48,8 +50,13 @@ export default function BotConfigPage() {
       }
       if (!id) return
       setBusinessId(id)
-      const response: any = await api.get(`/businesses/${id}`)
-      const data = response.data as PublicBusiness
+      const key = `business-config:${id}`
+      const cached = peekQuery<PublicBusiness>(key)
+      if (cached) setLoading(false)
+      const data = await queryOnce(key, async () => {
+        const response: any = await api.get(`/businesses/${id}`)
+        return response.data as PublicBusiness
+      }, 30_000)
       setForm((current) => {
         const structuredKnowledge = data.structuredKnowledge && Array.isArray(data.structuredKnowledge.services) && Array.isArray(data.structuredKnowledge.faqs)
           ? data.structuredKnowledge
@@ -115,29 +122,29 @@ export default function BotConfigPage() {
     if (savedSuccessfully) router.push('/dashboard/test-assistant')
   }
 
-  if (loading) return <div className="mx-auto h-[650px] max-w-6xl animate-pulse rounded-[2rem] bg-white" />
+  if (loading) return <PageLoadingShell eyebrow="Guided business onboarding" title="Build an assistant customers can trust." />
 
   return (
     <div className="mx-auto max-w-6xl">
       <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-        <div><p className="text-sm font-medium text-[#73807a]">Guided business onboarding</p><h1 className="display-font mt-1 text-4xl sm:text-5xl">Build an assistant customers can trust.</h1><p className="mt-3 max-w-2xl leading-7 text-[#6d7873]">Complete one focused step at a time. Your progress is saved as you continue.</p></div>
-        <div className="min-w-48 rounded-2xl bg-white px-5 py-4 shadow-sm"><div className="flex items-center justify-between text-sm"><span className="text-[#69756f]">Setup readiness</span><strong>{readiness}%</strong></div><div className="mt-3 h-2 overflow-hidden rounded-full bg-[#e8ede9]"><div className="h-full rounded-full bg-[#2f7358] transition-all" style={{ width: `${readiness}%` }} /></div></div>
+        <div><p className="page-eyebrow">Guided business onboarding</p><h1 className="page-title mt-2 text-4xl sm:text-5xl">Build an assistant customers can trust.</h1><p className="page-copy mt-3 max-w-2xl">Complete one focused step at a time. Your progress is saved as you continue.</p></div>
+        <div className="min-w-48 rounded-2xl bg-white px-5 py-4 card-shadow"><div className="flex items-center justify-between text-sm"><span className="text-[#69756f]">Setup readiness</span><strong>{readiness}%</strong></div><div className="mt-3 h-2 overflow-hidden rounded-full bg-surface-subtle"><div className="h-full rounded-full bg-brand-mid transition-all" style={{ width: `${readiness}%` }} /></div></div>
       </div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[250px_1fr]">
-        <aside className="rounded-[1.7rem] bg-[#174b3a] p-4 text-white lg:self-start">
+        <aside className="rounded-3xl bg-brand p-4 text-white lg:self-start">
           {steps.map(({ title, short, icon: Icon }, index) => {
             const complete = index < step
             const active = index === step
-            return <button key={title} type="button" onClick={() => setStep(index)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ${active ? 'bg-white text-[#174b3a]' : 'text-[#c5d9d0] hover:bg-white/10 hover:text-white'}`}><span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${active ? 'bg-[#e2eee7]' : complete ? 'bg-[#b9dec9] text-[#174b3a]' : 'bg-white/10'}`}>{complete ? <Check size={15} /> : <Icon size={15} />}</span><span><span className="block text-xs opacity-70">Step {index + 1}</span><span className="block text-sm font-semibold">{short}</span></span></button>
+            return <button key={title} type="button" onClick={() => setStep(index)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ${active ? 'bg-white text-brand' : 'text-brand-soft hover:bg-white/10 hover:text-white'}`}><span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${active ? 'bg-brand-soft' : complete ? 'bg-brand-soft text-brand' : 'bg-white/10'}`}>{complete ? <Check size={15} /> : <Icon size={15} />}</span><span><span className="block text-xs opacity-70">Step {index + 1}</span><span className="block text-sm font-semibold">{short}</span></span></button>
           })}
         </aside>
 
-        <form onSubmit={submit} className="overflow-hidden rounded-[1.7rem] bg-white shadow-sm">
-          <div className="border-b border-[#e8ebe8] px-6 py-6 sm:px-9"><p className="text-xs font-semibold uppercase tracking-[.17em] text-[#89938f]">Step {step + 1} of {steps.length}</p><h2 className="mt-2 text-2xl font-semibold">{steps[step].title}</h2></div>
+        <form onSubmit={submit} className="overflow-hidden rounded-3xl bg-white card-shadow">
+          <div className="border-b border-line px-6 py-6 sm:px-9"><p className="text-xs font-semibold uppercase tracking-[.17em] text-subtle">Step {step + 1} of {steps.length}</p><h2 className="mt-2 text-2xl font-semibold">{steps[step].title}</h2></div>
           <div className="min-h-[470px] p-6 sm:p-9">
             {error && <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">{error}</div>}
-            {saved && <div className="mb-6 flex items-center gap-2 rounded-2xl border border-[#cde1d5] bg-[#eaf5ee] px-5 py-4 text-sm text-[#276046]"><CheckCircle2 size={17} />Progress saved.</div>}
+            {saved && <div className="mb-6 flex items-center gap-2 rounded-2xl border border-[#cde1d5] bg-brand-soft px-5 py-4 text-sm text-[#276046]"><CheckCircle2 size={17} />Progress saved.</div>}
             {step === 0 && <BusinessStep form={form} set={set} />}
             {step === 1 && <OfferingsStep form={form} set={set} />}
             {step === 2 && <OperationsStep form={form} set={set} />}
@@ -145,9 +152,9 @@ export default function BotConfigPage() {
             {step === 4 && <AssistantStep form={form} set={set} />}
             {step === 5 && <ReviewStep form={form} set={set} businessId={businessId} readiness={readiness} />}
           </div>
-          <div className="flex flex-col-reverse justify-between gap-3 border-t border-[#e8ebe8] bg-[#fafaf7] px-6 py-4 sm:flex-row sm:px-9">
+          <div className="flex flex-col-reverse justify-between gap-3 border-t border-line bg-surface-subtle px-6 py-4 sm:flex-row sm:px-9">
             <button type="button" onClick={() => setStep((current) => Math.max(0, current - 1))} disabled={step === 0} className="inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-[#56625d] disabled:invisible"><ArrowLeft size={16} />Back</button>
-            <div className="flex flex-col gap-3 sm:flex-row"><button type="button" onClick={() => void save(false)} disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#d4dad5] bg-white px-5 py-3 text-sm font-semibold disabled:opacity-50"><Save size={16} />Save progress</button>{step < steps.length - 1 ? <button disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#174b3a] px-6 py-3 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save & continue'}<ArrowRight size={16} /></button> : <button type="button" onClick={() => void finish()} disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#174b3a] px-6 py-3 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save & test assistant'} <ArrowRight size={16} /></button>}</div>
+            <div className="flex flex-col gap-3 sm:flex-row"><button type="button" onClick={() => void save(false)} disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-white px-5 py-3 text-sm font-semibold disabled:opacity-50"><Save size={16} />Save progress</button>{step < steps.length - 1 ? <button disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save & continue'}<ArrowRight size={16} /></button> : <button type="button" onClick={() => void finish()} disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save & test assistant'} <ArrowRight size={16} /></button>}</div>
           </div>
         </form>
       </div>
@@ -155,17 +162,19 @@ export default function BotConfigPage() {
   )
 }
 
+function PageLoadingShell({ eyebrow, title }: { eyebrow: string; title: string }) { return <div className="mx-auto max-w-6xl"><p className="page-eyebrow">{eyebrow}</p><h1 className="page-title mt-2 text-4xl sm:text-5xl">{title}</h1><div className="mt-8 grid animate-pulse gap-6 lg:grid-cols-[250px_1fr]"><div className="h-[430px] rounded-3xl bg-brand/15" /><div className="h-[590px] rounded-3xl bg-white card-shadow" /></div></div> }
+
 function BusinessStep({ form, set }: StepProps) { return <StepIntro icon={<Building2 />} title="Tell us what the business does" text="This information gives the assistant context and helps choose the correct safety rules."><div className="grid gap-5 sm:grid-cols-2"><Field label="Business name" required value={form.name} onChange={(value) => set('name', value)} placeholder="Example Aesthetics" /><Select label="Business type" value={form.industry} onChange={(value) => set('industry', value)} options={industries} /></div><Area rows={5} label="Short business description" value={form.description} onChange={(value) => set('description', value)} placeholder="Describe the customers you serve and the products or services you provide." /></StepIntro> }
 function OfferingsStep({ form, set }: StepProps) {
   const updateStructured = (value: FormState['structuredKnowledge']) => set('structuredKnowledge', value)
   const services = form.structuredKnowledge.services
   const faqs = form.structuredKnowledge.faqs
   return <StepIntro icon={<Sparkles />} title="Add approved services, prices and FAQs" text="Structured facts improve matching and keep staff information consistent.">
-    <section><div className="flex items-center justify-between"><div><h4 className="font-semibold">Services and prices</h4><p className="mt-1 text-xs text-[#7c8782]">Add only prices and descriptions staff can confirm.</p></div><button type="button" onClick={() => updateStructured({ ...form.structuredKnowledge, services: [...services, { name: '', price: '', description: '' }] })} className="inline-flex items-center gap-1 rounded-full bg-[#e5efe9] px-3 py-2 text-xs font-semibold text-[#275f48]"><Plus size={14} />Add service</button></div>
-      <div className="mt-4 space-y-3">{services.length === 0 ? <EmptyBuilder text="No structured services yet." /> : services.map((service, index) => <div key={index} className="grid gap-3 rounded-2xl border border-[#e1e6e2] p-4 sm:grid-cols-[1fr_.6fr_1.2fr_auto]"><SmallField label="Service" value={service.name} set={(value) => updateStructured({ ...form.structuredKnowledge, services: services.map((item, itemIndex) => itemIndex === index ? { ...item, name: value } : item) })} /><SmallField label="Price" value={service.price} set={(value) => updateStructured({ ...form.structuredKnowledge, services: services.map((item, itemIndex) => itemIndex === index ? { ...item, price: value } : item) })} /><SmallField label="Description" value={service.description} set={(value) => updateStructured({ ...form.structuredKnowledge, services: services.map((item, itemIndex) => itemIndex === index ? { ...item, description: value } : item) })} /><button type="button" aria-label="Remove service" onClick={() => updateStructured({ ...form.structuredKnowledge, services: services.filter((_, itemIndex) => itemIndex !== index) })} className="self-end rounded-xl p-3 text-[#a25242] hover:bg-[#faece8]"><Trash2 size={17} /></button></div>)}</div>
+    <section><div className="flex items-center justify-between"><div><h4 className="font-semibold">Services and prices</h4><p className="mt-1 text-xs text-muted">Add only prices and descriptions staff can confirm.</p></div><button type="button" onClick={() => updateStructured({ ...form.structuredKnowledge, services: [...services, { name: '', price: '', description: '' }] })} className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-3 py-2 text-xs font-semibold text-brand-mid"><Plus size={14} />Add service</button></div>
+      <div className="mt-4 space-y-3">{services.length === 0 ? <EmptyBuilder text="No structured services yet." /> : services.map((service, index) => <div key={index} className="grid gap-3 rounded-2xl border border-line p-4 sm:grid-cols-[1fr_.6fr_1.2fr_auto]"><SmallField label="Service" value={service.name} set={(value) => updateStructured({ ...form.structuredKnowledge, services: services.map((item, itemIndex) => itemIndex === index ? { ...item, name: value } : item) })} /><SmallField label="Price" value={service.price} set={(value) => updateStructured({ ...form.structuredKnowledge, services: services.map((item, itemIndex) => itemIndex === index ? { ...item, price: value } : item) })} /><SmallField label="Description" value={service.description} set={(value) => updateStructured({ ...form.structuredKnowledge, services: services.map((item, itemIndex) => itemIndex === index ? { ...item, description: value } : item) })} /><button type="button" aria-label="Remove service" onClick={() => updateStructured({ ...form.structuredKnowledge, services: services.filter((_, itemIndex) => itemIndex !== index) })} className="self-end rounded-xl p-3 text-[#a25242] hover:bg-[#faece8]"><Trash2 size={17} /></button></div>)}</div>
     </section>
-    <section><div className="flex items-center justify-between"><div><h4 className="font-semibold">Frequently asked questions</h4><p className="mt-1 text-xs text-[#7c8782]">Give one approved answer for each common question.</p></div><button type="button" onClick={() => updateStructured({ ...form.structuredKnowledge, faqs: [...faqs, { question: '', answer: '' }] })} className="inline-flex items-center gap-1 rounded-full bg-[#e5efe9] px-3 py-2 text-xs font-semibold text-[#275f48]"><Plus size={14} />Add FAQ</button></div>
-      <div className="mt-4 space-y-3">{faqs.length === 0 ? <EmptyBuilder text="No structured FAQs yet." /> : faqs.map((faq, index) => <div key={index} className="grid gap-3 rounded-2xl border border-[#e1e6e2] p-4 sm:grid-cols-[1fr_1.4fr_auto]"><SmallField label="Question" value={faq.question} set={(value) => updateStructured({ ...form.structuredKnowledge, faqs: faqs.map((item, itemIndex) => itemIndex === index ? { ...item, question: value } : item) })} /><SmallField label="Approved answer" value={faq.answer} set={(value) => updateStructured({ ...form.structuredKnowledge, faqs: faqs.map((item, itemIndex) => itemIndex === index ? { ...item, answer: value } : item) })} /><button type="button" aria-label="Remove FAQ" onClick={() => updateStructured({ ...form.structuredKnowledge, faqs: faqs.filter((_, itemIndex) => itemIndex !== index) })} className="self-end rounded-xl p-3 text-[#a25242] hover:bg-[#faece8]"><Trash2 size={17} /></button></div>)}</div>
+    <section><div className="flex items-center justify-between"><div><h4 className="font-semibold">Frequently asked questions</h4><p className="mt-1 text-xs text-muted">Give one approved answer for each common question.</p></div><button type="button" onClick={() => updateStructured({ ...form.structuredKnowledge, faqs: [...faqs, { question: '', answer: '' }] })} className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-3 py-2 text-xs font-semibold text-brand-mid"><Plus size={14} />Add FAQ</button></div>
+      <div className="mt-4 space-y-3">{faqs.length === 0 ? <EmptyBuilder text="No structured FAQs yet." /> : faqs.map((faq, index) => <div key={index} className="grid gap-3 rounded-2xl border border-line p-4 sm:grid-cols-[1fr_1.4fr_auto]"><SmallField label="Question" value={faq.question} set={(value) => updateStructured({ ...form.structuredKnowledge, faqs: faqs.map((item, itemIndex) => itemIndex === index ? { ...item, question: value } : item) })} /><SmallField label="Approved answer" value={faq.answer} set={(value) => updateStructured({ ...form.structuredKnowledge, faqs: faqs.map((item, itemIndex) => itemIndex === index ? { ...item, answer: value } : item) })} /><button type="button" aria-label="Remove FAQ" onClick={() => updateStructured({ ...form.structuredKnowledge, faqs: faqs.filter((_, itemIndex) => itemIndex !== index) })} className="self-end rounded-xl p-3 text-[#a25242] hover:bg-[#faece8]"><Trash2 size={17} /></button></div>)}</div>
     </section>
     <Area rows={8} label="Additional approved facts and policies" value={form.knowledgeBase} onChange={(value) => set('knowledgeBase', value)} placeholder={'We accept cash and bank transfer.\nAppointments can be rescheduled with 24 hours notice.'} />
     <Tip>Never add promises, unapproved prices, or information staff cannot confirm.</Tip>
@@ -180,13 +189,13 @@ function ReviewStep({ form, set, businessId, readiness }: StepProps & { business
 
   return (
     <div className="space-y-7">
-      <div className="rounded-2xl bg-[#174b3a] p-6 text-white">
+      <div className="rounded-2xl bg-brand p-6 text-white">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-sm text-[#b9d0c6]">Profile readiness</p>
             <p className="mt-1 text-4xl font-semibold">{readiness}%</p>
           </div>
-          <CheckCircle2 size={36} className="text-[#b9dec9]" />
+          <CheckCircle2 size={36} className="text-brand-soft" />
         </div>
         <p className="mt-4 text-sm leading-6 text-[#c7ddd3]">
           {readiness === 100
@@ -203,18 +212,18 @@ function ReviewStep({ form, set, businessId, readiness }: StepProps & { business
       </div>
 
       {/* Option B: Free Sandbox vs Live WhatsApp Integration */}
-      <section className="rounded-2xl border border-[#dfe4e0] bg-[#fafbf9] p-6">
+      <section className="rounded-2xl border border-line bg-surface-subtle p-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="flex items-start gap-3">
-            <span className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl ${isConnected ? 'bg-[#e2f2e8] text-[#1c6346]' : 'bg-[#eef5f1] text-[#174b3a]'}`}>
+            <span className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl ${isConnected ? 'bg-[#e2f2e8] text-[#1c6346]' : 'bg-[#eef5f1] text-brand'}`}>
               {isConnected ? <CheckCircle2 size={20} /> : <Sparkles size={20} />}
             </span>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-semibold text-[#17201d]">
+                <h3 className="font-semibold text-ink">
                   {isConnected ? 'WhatsApp Cloud API Connected' : 'Free Simulator Sandbox Active'}
                 </h3>
-                <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${isConnected ? 'bg-[#e2f2e8] text-[#1c6346]' : 'bg-[#edf3ef] text-[#2b5d49]'}`}>
+                <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${isConnected ? 'bg-[#e2f2e8] text-[#1c6346]' : 'bg-brand-soft text-[#2b5d49]'}`}>
                   {isConnected ? `+${form.whatsappPhoneNumber}` : 'Free Tier'}
                 </span>
               </div>
@@ -229,7 +238,7 @@ function ReviewStep({ form, set, businessId, readiness }: StepProps & { business
           {!isConnected && (
             <Link
               href="/dashboard/billing"
-              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#174b3a] px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#10372b]"
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-brand px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#10372b]"
             >
               <Zap size={14} /> Activate Live WhatsApp
             </Link>
@@ -237,18 +246,18 @@ function ReviewStep({ form, set, businessId, readiness }: StepProps & { business
         </div>
 
         {/* Developer / Custom Meta Credentials Toggle */}
-        <div className="mt-6 border-t border-[#e8ebe8] pt-4">
+        <div className="mt-6 border-t border-line pt-4">
           <button
             type="button"
             onClick={() => setShowAdvanced(!showAdvanced)}
-            className="flex items-center gap-2 text-xs font-semibold text-[#506059] hover:text-[#174b3a]"
+            className="flex items-center gap-2 text-xs font-semibold text-[#506059] hover:text-brand"
           >
             <KeyRound size={14} />
             <span>{showAdvanced ? 'Hide Meta Cloud API credentials' : 'Advanced: Configure custom Meta Cloud API credentials'}</span>
           </button>
 
           {showAdvanced && (
-            <div className="mt-4 grid gap-5 sm:grid-cols-2 rounded-2xl bg-white p-5 border border-[#e1e6e2]">
+            <div className="mt-4 grid gap-5 sm:grid-cols-2 rounded-2xl bg-white p-5 border border-line">
               <Field label="Business WhatsApp number" value={form.whatsappPhoneNumber} onChange={(value) => set('whatsappPhoneNumber', value.replace(/\D/g, ''))} placeholder="923001234567" />
               <Field label="Phone number ID" value={form.whatsappPhoneNumberId} onChange={(value) => set('whatsappPhoneNumberId', value)} placeholder="From Meta WhatsApp setup" />
               <Field label="Business account ID" value={form.whatsappBusinessId} onChange={(value) => set('whatsappBusinessId', value)} placeholder="WhatsApp Business Account ID" />
@@ -263,7 +272,7 @@ function ReviewStep({ form, set, businessId, readiness }: StepProps & { business
           type="button"
           onClick={() => set('isBotPaused', !form.isBotPaused)}
           className={`inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold ${
-            form.isBotPaused ? 'bg-[#e7eee9] text-[#174b3a]' : 'bg-[#f8e7e1] text-[#9b4b38]'
+            form.isBotPaused ? 'bg-[#e7eee9] text-brand' : 'bg-[#f8e7e1] text-[#9b4b38]'
           }`}
         >
           {form.isBotPaused ? <Play size={16} /> : <Pause size={16} />}
@@ -275,14 +284,18 @@ function ReviewStep({ form, set, businessId, readiness }: StepProps & { business
 }
 
 type StepProps = { form: FormState; set: <K extends keyof FormState>(key: K, value: FormState[K]) => void }
-function StepIntro({ icon, title, text, children }: { icon: ReactNode; title: string; text: string; children: ReactNode }) { return <div><div className="flex items-start gap-4"><span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#e3eee7] text-[#174b3a]">{icon}</span><div><h3 className="text-xl font-semibold">{title}</h3><p className="mt-1 max-w-2xl text-sm leading-6 text-[#74807b]">{text}</p></div></div><div className="mt-8 space-y-6">{children}</div></div> }
-function Field({ label, value, onChange, placeholder, required, type = 'text' }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; required?: boolean; type?: string }) { return <label className="block text-sm font-medium text-[#44504b]">{label}<input type={type} required={required} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="mt-2 w-full rounded-xl border border-[#d8ded9] px-4 py-3 outline-none transition focus:border-[#39705b] focus:ring-2 focus:ring-[#e1eee7]" /></label> }
-function Area({ label, value, onChange, placeholder, rows = 4 }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; rows?: number }) { return <label className="block text-sm font-medium text-[#44504b]">{label}<textarea rows={rows} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="mt-2 w-full resize-y rounded-xl border border-[#d8ded9] px-4 py-3 leading-6 outline-none transition focus:border-[#39705b] focus:ring-2 focus:ring-[#e1eee7]" /></label> }
-function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: readonly (readonly [string, string])[] }) { return <label className="block text-sm font-medium text-[#44504b]">{label}<select value={value} onChange={(event) => onChange(event.target.value)} className="mt-2 w-full rounded-xl border border-[#d8ded9] bg-white px-4 py-3 outline-none focus:border-[#39705b]">{options.map(([optionValue, label]) => <option key={optionValue} value={optionValue}>{label}</option>)}</select></label> }
-function Tip({ children }: { children: ReactNode }) { return <div className="flex gap-3 rounded-2xl bg-[#f0f5f1] px-5 py-4 text-sm leading-6 text-[#50625a]"><MessageSquareText className="mt-0.5 shrink-0 text-[#39705b]" size={18} />{children}</div> }
-function Summary({ label, value }: { label: string; value: string }) { return <div className="rounded-2xl bg-[#f6f7f4] p-5"><p className="text-xs font-semibold uppercase tracking-[.13em] text-[#8b9590]">{label}</p><p className="mt-2 font-semibold capitalize">{value || 'Not added'}</p></div> }
-function SmallField({ label, value, set }: { label: string; value: string; set: (value: string) => void }) { return <label className="text-xs font-medium text-[#65716c]">{label}<input value={value} onChange={(event) => set(event.target.value)} className="mt-1.5 w-full rounded-xl border border-[#dce2dd] px-3 py-2.5 text-sm text-[#18201d] outline-none" /></label> }
-function EmptyBuilder({ text }: { text: string }) { return <p className="rounded-2xl bg-[#f7f8f5] px-4 py-5 text-center text-sm text-[#87908c]">{text}</p> }
+function StepIntro({ icon, title, text, children }: { icon: ReactNode; title: string; text: string; children: ReactNode }) { return <div><div className="flex items-start gap-4"><span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand">{icon}</span><div><h3 className="text-xl font-semibold">{title}</h3><p className="mt-1 max-w-2xl text-sm leading-6 text-[#74807b]">{text}</p></div></div><div className="mt-8 space-y-6">{children}</div></div> }
+function Field({ label, value, onChange, placeholder, required, type = 'text' }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; required?: boolean; type?: string }) {
+  const [revealed, setRevealed] = useState(false)
+  const isSecret = type === 'password'
+  return <label className="block text-sm font-medium text-ink">{label}<span className="relative mt-2 block"><input type={isSecret && revealed ? 'text' : type} required={required} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className={`ui-field ${isSecret ? 'pr-12' : ''}`} />{isSecret && <button type="button" aria-label={revealed ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`} aria-pressed={revealed} onClick={() => setRevealed((current) => !current)} className="ui-icon-button absolute right-1.5 top-1/2 -translate-y-1/2">{revealed ? <EyeOff size={18} /> : <Eye size={18} />}</button>}</span></label>
+}
+function Area({ label, value, onChange, placeholder, rows = 4 }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; rows?: number }) { return <label className="block text-sm font-medium text-ink">{label}<textarea rows={rows} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="mt-2 w-full resize-y rounded-xl border border-line px-4 py-3 leading-6 outline-none transition focus:border-brand-mid focus:ring-2 focus:ring-brand-soft" /></label> }
+function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: readonly (readonly [string, string])[] }) { return <CustomSelect label={label} value={value} onChange={onChange} options={options.map(([optionValue, optionLabel]) => ({ value: optionValue, label: optionLabel }))} /> }
+function Tip({ children }: { children: ReactNode }) { return <div className="flex gap-3 rounded-2xl bg-[#f0f5f1] px-5 py-4 text-sm leading-6 text-[#50625a]"><MessageSquareText className="mt-0.5 shrink-0 text-brand-mid" size={18} />{children}</div> }
+function Summary({ label, value }: { label: string; value: string }) { return <div className="rounded-2xl bg-surface-subtle p-5"><p className="text-xs font-semibold uppercase tracking-[.13em] text-[#8b9590]">{label}</p><p className="mt-2 font-semibold capitalize">{value || 'Not added'}</p></div> }
+function SmallField({ label, value, set }: { label: string; value: string; set: (value: string) => void }) { return <label className="text-xs font-medium text-[#65716c]">{label}<input value={value} onChange={(event) => set(event.target.value)} className="mt-1.5 w-full rounded-xl border border-line px-3 py-2.5 text-sm text-[#18201d] outline-none" /></label> }
+function EmptyBuilder({ text }: { text: string }) { return <p className="rounded-2xl bg-surface-subtle px-4 py-5 text-center text-sm text-subtle">{text}</p> }
 
 const industries = [
   ['aesthetic_clinic', 'Aesthetic clinic'], ['medical_clinic', 'Medical clinic'], ['restaurant', 'Restaurant or cafe'],

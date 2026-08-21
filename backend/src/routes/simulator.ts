@@ -13,22 +13,55 @@ const router = Router();
 const SIMULATOR_PHONE = 'simulator-customer';
 router.use(authMiddleware);
 
-router.get('/status', (_req: Request, res: Response) => {
+function getSimulatorStatus() {
   const live = Boolean(env.ANTHROPIC_API_KEY);
   const rates = getClaudeRates(env.ANTHROPIC_MODEL);
+  return {
+    mode: live ? 'ai' : 'preview',
+    provider: live ? 'Anthropic' : 'Free preview engine',
+    model: live ? env.ANTHROPIC_MODEL : null,
+    inputUsdPerMillionTokens: rates?.input ?? null,
+    outputUsdPerMillionTokens: rates?.output ?? null,
+    currentApiCostUsd: live ? null : 0,
+  };
+}
+
+router.get('/status', (_req: Request, res: Response) => {
   res.json({
     success: true,
-    data: {
-      mode: live ? 'ai' : 'preview',
-      provider: live ? 'Anthropic' : 'Free preview engine',
-      model: live ? env.ANTHROPIC_MODEL : null,
-      inputUsdPerMillionTokens: rates?.input ?? null,
-      outputUsdPerMillionTokens: rates?.output ?? null,
-      currentApiCostUsd: live ? null : 0,
-    },
+    data: getSimulatorStatus(),
     timestamp: new Date().toISOString(),
   });
 });
+
+router.get(
+  '/bootstrap/:businessId',
+  asyncHandler(async (req: Request, res: Response) => {
+    if (!req.user) throw new AuthenticationError();
+
+    const [business, conversation] = await Promise.all([
+      prisma.business.findFirst({
+        where: { id: req.params.businessId, userId: req.user.userId },
+        select: { id: true, name: true, assistantName: true },
+      }),
+      prisma.conversation.findFirst({
+        where: {
+          businessId: req.params.businessId,
+          userId: req.user.userId,
+          customerPhoneNumber: SIMULATOR_PHONE,
+        },
+        include: { messageHistory: { orderBy: { createdAt: 'asc' } } },
+      }),
+    ]);
+
+    if (!business) throw new NotFoundError('Business');
+    res.json({
+      success: true,
+      data: { status: getSimulatorStatus(), business, conversation },
+      timestamp: new Date().toISOString(),
+    });
+  })
+);
 
 router.post(
   '/message',

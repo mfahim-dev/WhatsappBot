@@ -5,8 +5,7 @@ test('owner sends a simulator message and receives the grounded reply', async ({
   await installBaseMocks(page)
   let replied = false
   await page.route('**/api/businesses', (route) => json(route, { success: true, data: [business] }))
-  await page.route('**/api/simulator/status', (route) => json(route, { success: true, data: { mode: 'preview', provider: 'Free preview engine', model: null, inputUsdPerMillionTokens: null, outputUsdPerMillionTokens: null, currentApiCostUsd: 0 } }))
-  await page.route('**/api/conversations/business/business-1', (route) => json(route, { success: true, data: { data: [], pagination: { total: 0, page: 1, limit: 20, pages: 0 } } }))
+  await page.route('**/api/simulator/bootstrap/business-1', (route) => json(route, { success: true, data: { status: { mode: 'preview', provider: 'Free preview engine', model: null, inputUsdPerMillionTokens: null, outputUsdPerMillionTokens: null, currentApiCostUsd: 0 }, business, conversation: null } }))
   await page.route('**/api/simulator/message', (route) => { replied = true; return json(route, { success: true, data: { conversationId: 'conversation-1', mode: 'preview' } }, 201) })
   await page.route('**/api/conversations/conversation-1', (route) => json(route, { success: true, data: { id: 'conversation-1', messageHistory: replied ? [
     { id: 'm1', role: 'user', content: 'What is the Hydrafacial price?' },
