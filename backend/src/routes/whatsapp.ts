@@ -1,4 +1,6 @@
 import { Router, Request, Response } from 'express';
+import crypto from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { whatsappService } from '../services/whatsapp.service.js';
 import { prisma } from '../config/database.js';
@@ -7,10 +9,10 @@ import { ApiResponse } from '../types/index.js';
 import { getRedisClient } from '../config/redis.js';
 import { Queue } from 'bullmq';
 import { QUEUE_NAMES, JOB_PRIORITIES } from '../config/constants.js';
-import { verifyWhatsAppWebhook } from '../middleware/verifyWhatsApp.js';
+import { resolveWhatsAppWebhookTenant, verifyWhatsAppWebhook } from '../middleware/verifyWhatsApp.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { AuthenticationError, AuthorizationError, ValidationError } from '../utils/errors.js';
-import { webhookRateLimit } from '../middleware/rateLimits.js';
+import { consumeTenantRateLimit, releaseTenantQueueSlot, reserveTenantQueueSlot, tenantWebhookRateLimit, webhookRateLimit } from '../middleware/rateLimits.js';
 import { getStatusFailureReason, shouldApplyMessageStatus } from '../services/messageStatus.js';
 import { publishBusinessEvent } from '../services/realtime.js';
 import { whatsappTemplateService } from '../services/whatsappTemplate.service.js';
@@ -41,27 +43,43 @@ router.get(
 // POST: Receive messages from WhatsApp
 router.post(
   '/webhook',
-  webhookRateLimit,
   verifyWhatsAppWebhook,
+  resolveWhatsAppWebhookTenant,
+  tenantWebhookRateLimit,
   asyncHandler(async (req: Request, res: Response) => {
-    // IMPORTANT: WhatsApp webhooks timeout at 30 seconds
-    // We MUST respond immediately and queue the processing
-
     const payload = req.body;
-
-    // Acknowledge receipt immediately
-    res.status(200).json({ received: true });
+    const businessId = req.webhookBusinessId!;
 
     try {
       const value = payload?.entry?.[0]?.changes?.[0]?.value;
       const statuses = value?.statuses || [];
       if (statuses.length > 0) {
         for (const status of statuses) {
-          const existing = await prisma.message.findUnique({
-            where: { whatsappMessageId: status.id },
+          if (typeof status?.id !== 'string' || typeof status?.status !== 'string') continue;
+          const existing = await prisma.message.findFirst({
+            where: {
+              whatsappMessageId: status.id,
+              conversation: { businessId },
+            },
             include: { conversation: { select: { businessId: true } } },
           });
           if (!existing || !shouldApplyMessageStatus(existing.deliveryStatus, status.status)) continue;
+          const externalId = `status:${status.id}:${status.status}:${String(status.timestamp || '')}`;
+          try {
+            await prisma.webhookEvent.create({
+              data: { businessId, externalId, eventType: 'status_update', payload: status },
+            });
+          } catch (error) {
+            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+              const prior = await prisma.webhookEvent.findUnique({
+                where: { businessId_externalId: { businessId, externalId } },
+                select: { processed: true },
+              });
+              if (prior?.processed) continue;
+            } else {
+              throw error;
+            }
+          }
           await prisma.message.update({
             where: { id: existing.id },
             data: {
@@ -70,13 +88,17 @@ router.post(
               failureReason: getStatusFailureReason(status),
             },
           });
+          await prisma.webhookEvent.update({
+            where: { businessId_externalId: { businessId, externalId } },
+            data: { processed: true },
+          });
           publishBusinessEvent({
             type: 'message.status',
             businessId: existing.conversation.businessId,
             data: { messageId: existing.id, status: status.status },
           });
         }
-        return;
+        return res.status(200).json({ received: true });
       }
 
       // Parse webhook
@@ -84,41 +106,75 @@ router.post(
 
       if (!message) {
         logger.debug('Webhook received but no message found');
-        return;
+        return res.status(200).json({ received: true });
       }
 
       logger.info(`Webhook message received from ${message.from}`);
 
-      // Find business by phone number
-      const business = await whatsappService.getBusinessByPhoneNumberId(
-        req.body.entry[0].changes[0].value.metadata.phone_number_id
-      );
-
-      const duplicate = await prisma.message.findUnique({
-        where: { whatsappMessageId: message.messageId },
-      });
-      if (duplicate) return;
+      const business = { id: businessId };
+      let event;
+      try {
+        event = await prisma.webhookEvent.create({
+          data: {
+            businessId,
+            externalId: `message:${message.messageId}`,
+            eventType: 'message_received',
+            payload: { message } as unknown as Prisma.InputJsonValue,
+          },
+        });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+          event = await prisma.webhookEvent.findUnique({
+            where: { businessId_externalId: { businessId, externalId: `message:${message.messageId}` } },
+          });
+          if (event?.processed) return res.status(200).json({ received: true, duplicate: true });
+          if (!event) throw error;
+        } else {
+          throw error;
+        }
+      }
 
       // Queue for processing (don't wait for it)
       const queue = await getMessageQueue();
-      await queue.add(
-        'process-message',
-        {
-          businessId: business.id,
-          message,
-        },
-        {
-          priority: JOB_PRIORITIES.HIGH,
-          removeOnComplete: true,
-          removeOnFail: false,
+      const jobId = crypto.createHash('sha256').update(`${business.id}:${message.messageId}`).digest('hex');
+      const existingJob = await queue.getJob(jobId);
+      let existingJobState: string | null = null;
+      if (existingJob) {
+        existingJobState = await existingJob.getState();
+        if (existingJobState !== 'failed') {
+          return res.status(200).json({ received: true, duplicate: true });
         }
-      );
+      }
+      await reserveTenantQueueSlot(business.id);
+      try {
+        if (existingJob && existingJobState === 'failed') {
+          await existingJob.retry();
+        } else {
+          await queue.add(
+            'process-message',
+            { eventId: event.id },
+            {
+              jobId,
+              attempts: 3,
+              backoff: { type: 'exponential', delay: 1_000 },
+              priority: JOB_PRIORITIES.HIGH,
+              removeOnComplete: true,
+              removeOnFail: false,
+            }
+          );
+        }
+      } catch (error) {
+        await releaseTenantQueueSlot(business.id);
+        await prisma.webhookEvent.update({ where: { id: event.id }, data: { error: String(error).slice(0, 1000) } });
+        throw error;
+      }
 
       logger.info(`Message queued for business ${business.id}`);
       publishBusinessEvent({ type: 'conversation.updated', businessId: business.id });
+      return res.status(200).json({ received: true });
     } catch (error) {
       logger.error('Webhook error:', error);
-      // Still return 200 to acknowledge, error handling is async
+      throw error;
     }
   })
 );
@@ -135,11 +191,15 @@ router.post(
     });
     if (!business) throw new AuthorizationError();
 
-    const messageId = await whatsappService.sendMessage(
-      businessId,
-      phoneNumber,
-      message
-    );
+    await consumeTenantRateLimit(business.id, 'manual-send', 60, 60_000);
+    await businessService.reserveMessageQuota(business.id);
+    let messageId: string;
+    try {
+      messageId = await whatsappService.sendMessage(businessId, phoneNumber, message);
+    } catch (error) {
+      await businessService.refundMessageQuota(business.id);
+      throw error;
+    }
 
     const response: ApiResponse = {
       success: true,
@@ -175,13 +235,15 @@ router.post(
     });
     if (!business) throw new AuthorizationError();
 
-    const messageId = await whatsappTemplateService.sendTemplate(
-      businessId,
-      to,
-      templateName,
-      languageCode,
-      components
-    );
+    await consumeTenantRateLimit(business.id, 'template-send', 30, 60_000);
+    await businessService.reserveMessageQuota(business.id);
+    let messageId: string;
+    try {
+      messageId = await whatsappTemplateService.sendTemplate(businessId, to, templateName, languageCode, components);
+    } catch (error) {
+      await businessService.refundMessageQuota(business.id);
+      throw error;
+    }
 
     // Find or create conversation
     let conversation = await prisma.conversation.findUnique({
@@ -223,8 +285,6 @@ router.post(
         statusUpdatedAt: new Date(),
       },
     });
-
-    await businessService.incrementMessageCount(businessId).catch(() => undefined);
 
     publishBusinessEvent({
       type: 'new_message',

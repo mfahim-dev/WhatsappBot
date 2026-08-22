@@ -58,3 +58,12 @@ if (missing.length > 0) {
 if (process.env.JWT_SECRET === process.env.ENCRYPTION_SECRET) {
   throw new Error('ENCRYPTION_SECRET must be different from JWT_SECRET');
 }
+
+if (env.NODE_ENV === 'production' && (!env.META_APP_SECRET || !env.WHATSAPP_WEBHOOK_VERIFY_TOKEN)) {
+  throw new Error('META_APP_SECRET and WHATSAPP_WEBHOOK_VERIFY_TOKEN are required in production');
+}
+
+if (env.NODE_ENV === 'production') {
+  const redisUrl = new URL(env.REDIS_URL);
+  if (!redisUrl.password) throw new Error('Production Redis must require authentication');
+}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AUTH_COOKIE_NAME, getAuthCookieOptions, readCookie } from '../dist/utils/authCookie.js';
-import { decryptSecret, encryptSecret } from '../dist/utils/secrets.js';
+import { decryptSecret, decryptTenantSecret, encryptSecret, encryptTenantSecret } from '../dist/utils/secrets.js';
 import { RATE_LIMIT_POLICY } from '../dist/middleware/rateLimits.js';
 
 test('encrypts stored secrets with the dedicated v2 key format', () => {
@@ -9,6 +9,13 @@ test('encrypts stored secrets with the dedicated v2 key format', () => {
   assert.match(encrypted, /^enc:v2:/);
   assert.notEqual(encrypted, 'temporary-meta-token');
   assert.equal(decryptSecret(encrypted), 'temporary-meta-token');
+});
+
+test('binds WhatsApp access-token encryption to its tenant', () => {
+  const encrypted = encryptTenantSecret('business-a', 'temporary-meta-token');
+  assert.match(encrypted, /^enc:v3:/);
+  assert.equal(decryptTenantSecret('business-a', encrypted), 'temporary-meta-token');
+  assert.throws(() => decryptTenantSecret('business-b', encrypted));
 });
 
 test('authentication cookie is inaccessible to browser JavaScript', () => {

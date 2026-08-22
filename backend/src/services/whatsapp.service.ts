@@ -5,7 +5,7 @@ import { WhatsAppMessage, WhatsAppResponse } from '../types/index.js';
 import { logger } from '../utils/logger.js';
 import { TIMEOUTS } from '../config/constants.js';
 import { env } from '../config/env.js';
-import { decryptSecret } from '../utils/secrets.js';
+import { decryptTenantSecret } from '../utils/secrets.js';
 
 const WHATSAPP_API_BASE = `https://graph.facebook.com/${env.WHATSAPP_GRAPH_VERSION}`;
 
@@ -38,7 +38,7 @@ export class WhatsAppService {
         },
         {
           headers: {
-            Authorization: `Bearer ${decryptSecret(business.whatsappAccessToken)}`,
+            Authorization: `Bearer ${decryptTenantSecret(business.id, business.whatsappAccessToken)}`,
           },
           timeout: TIMEOUTS.WHATSAPP_WEBHOOK,
         }

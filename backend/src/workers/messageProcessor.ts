@@ -8,6 +8,7 @@ import { businessService } from '../services/business.service.js';
 import { logger } from '../utils/logger.js';
 import { QUEUE_NAMES } from '../config/constants.js';
 import { publishBusinessEvent } from '../services/realtime.js';
+import { releaseTenantQueueSlot } from '../middleware/rateLimits.js';
 
 type ProcessorDependencies = {
   prisma: typeof prisma;
@@ -22,12 +23,48 @@ export function createMessageJobProcessor(dependencies: ProcessorDependencies = 
 }) {
   return async (job: { data: any }) => {
     const { prisma, whatsappService, aiService, businessService, publishBusinessEvent } = dependencies;
-    const { businessId, message } = job.data;
+    const eventId = typeof job.data?.eventId === 'string' ? job.data.eventId : '';
+    if (!eventId) throw new Error('Invalid message job: eventId is required');
+    const webhookEvent = await prisma.webhookEvent.findUnique({ where: { id: eventId } });
+    if (!webhookEvent || webhookEvent.eventType !== 'message_received') {
+      if (webhookEvent) await releaseTenantQueueSlot(webhookEvent.businessId).catch(() => undefined);
+      throw new Error('Invalid message job: verified webhook event was not found');
+    }
+    if (webhookEvent.processed) {
+      await releaseTenantQueueSlot(webhookEvent.businessId).catch(() => undefined);
+      return { skipped: true, reason: 'already_processed' };
+    }
+    const payload = webhookEvent.payload as { message?: Record<string, unknown> };
+    const candidate = payload?.message;
+    if (
+      !candidate || typeof candidate.from !== 'string' || !/^\d{7,20}$/.test(candidate.from) ||
+      typeof candidate.messageId !== 'string' || candidate.messageId.length > 255 ||
+      (candidate.text !== undefined && (typeof candidate.text !== 'string' || candidate.text.length > 4096)) ||
+      (candidate.customerName !== undefined && (typeof candidate.customerName !== 'string' || candidate.customerName.length > 255))
+    ) {
+      await releaseTenantQueueSlot(webhookEvent.businessId).catch(() => undefined);
+      throw new Error('Invalid message job: malformed verified webhook payload');
+    }
+    const businessId = webhookEvent.businessId;
+    const message = candidate as { from: string; messageId: string; text?: string; customerName?: string };
     let pendingMessageId: string | null = null;
 
+    const complete = async <T>(result: T): Promise<T> => {
+      await prisma.webhookEvent.update({
+        where: { id: webhookEvent.id },
+        data: { processed: true, error: null },
+      });
+      return result;
+    };
+
     try {
-      if (!await businessService.checkMessageLimit(businessId)) {
-        return { skipped: true, reason: 'message_limit' };
+      try {
+        await businessService.reserveMessageQuota(businessId);
+      } catch (error: any) {
+        if (error?.code === 'RATE_LIMIT_EXCEEDED') {
+          return complete({ skipped: true, reason: 'message_limit' });
+        }
+        throw error;
       }
 
       let conversation = await prisma.conversation.findUnique({
@@ -72,7 +109,7 @@ export function createMessageJobProcessor(dependencies: ProcessorDependencies = 
           data: { conversationId: conversation.id, isHumanTakeover: true },
         });
         publishBusinessEvent({ type: 'conversation.updated', businessId, data: { conversationId: conversation.id } });
-        return { conversationId: conversation.id, handedOff: true };
+        return complete({ conversationId: conversation.id, handedOff: true });
       }
       if (lead) {
         const [, leadRecord] = await prisma.$transaction([
@@ -126,15 +163,18 @@ export function createMessageJobProcessor(dependencies: ProcessorDependencies = 
         where: { id: assistantMessage.id },
         data: { whatsappMessageId: responseMessageId, deliveryStatus: 'sent', statusUpdatedAt: new Date() },
       });
-      await businessService.incrementMessageCount(businessId);
       publishBusinessEvent({
         type: 'new_message',
         businessId,
         data: { conversationId: conversation.id, messageId: assistantMessage.id, role: 'assistant', content: response.content },
       });
       publishBusinessEvent({ type: 'conversation.updated', businessId, data: { conversationId: conversation.id } });
-      return { conversationId: conversation.id, responseMessageId, tokensUsed: response.tokensUsed };
+      return complete({ conversationId: conversation.id, responseMessageId, tokensUsed: response.tokensUsed });
     } catch (error) {
+      await prisma.webhookEvent.update({
+        where: { id: webhookEvent.id },
+        data: { error: String(error).slice(0, 1000) },
+      }).catch(() => undefined);
       if (pendingMessageId) {
         await prisma.message.update({
           where: { id: pendingMessageId },
@@ -143,6 +183,8 @@ export function createMessageJobProcessor(dependencies: ProcessorDependencies = 
         publishBusinessEvent({ type: 'message.status', businessId, data: { messageId: pendingMessageId, status: 'failed' } });
       }
       throw error;
+    } finally {
+      await releaseTenantQueueSlot(businessId).catch(() => undefined);
     }
   };
 }

@@ -5,8 +5,9 @@ import { useEffect } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { Bot, CreditCard, FlaskConical, LayoutDashboard, LogOut, MessagesSquare, Sparkles, Target } from 'lucide-react'
 import api from '@/lib/api'
-import { useBusinessSelection } from '@/hooks/useBusinessSelection'
-import { setActiveBusinessId } from '@/lib/activeBusiness'
+import { clearBusinessSelectionCache, useBusinessSelection } from '@/hooks/useBusinessSelection'
+import { ACTIVE_BUSINESS_KEY, setActiveBusinessId } from '@/lib/activeBusiness'
+import { clearQueryCache } from '@/lib/queryCache'
 import Select from '@/components/ui/Select'
 
 const links = [
@@ -23,7 +24,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const router = useRouter()
   const { businesses, businessId } = useBusinessSelection()
   const logout = async () => {
-    try { await api.post('/auth/logout') } finally { router.push('/login'); router.refresh() }
+    try { await api.post('/auth/logout') } finally {
+      clearQueryCache()
+      clearBusinessSelectionCache()
+      window.localStorage.removeItem(ACTIVE_BUSINESS_KEY)
+      router.replace('/login')
+      router.refresh()
+    }
   }
 
   useEffect(() => {

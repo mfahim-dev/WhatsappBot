@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { env } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 import { AppError } from '../utils/errors.js';
+import { prisma } from '../config/database.js';
 
 export function verifyWhatsAppWebhook(req: Request, res: Response, next: NextFunction) {
   const mode = req.query['hub.mode'];
@@ -45,7 +46,9 @@ export function verifyWhatsAppWebhook(req: Request, res: Response, next: NextFun
         .update(body)
         .digest('hex');
 
-    if (signature !== expectedSignature) {
+    const supplied = Buffer.from(signature, 'utf8');
+    const expected = Buffer.from(expectedSignature, 'utf8');
+    if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
       logger.warn('Invalid webhook signature');
       throw new AppError(401, 'INVALID_SIGNATURE', 'Invalid webhook signature');
     }
@@ -54,10 +57,29 @@ export function verifyWhatsAppWebhook(req: Request, res: Response, next: NextFun
   next();
 }
 
+export async function resolveWhatsAppWebhookTenant(req: Request, _res: Response, next: NextFunction) {
+  try {
+    const phoneNumberId = req.body?.entry?.[0]?.changes?.[0]?.value?.metadata?.phone_number_id;
+    if (typeof phoneNumberId !== 'string' || !phoneNumberId) {
+      throw new AppError(400, 'INVALID_WEBHOOK', 'Webhook phone number ID is missing');
+    }
+    const business = await prisma.business.findUnique({
+      where: { whatsappPhoneNumberId: phoneNumberId },
+      select: { id: true },
+    });
+    if (!business) throw new AppError(404, 'UNKNOWN_WEBHOOK_TENANT', 'Webhook tenant is not registered');
+    req.webhookBusinessId = business.id;
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
+
 declare global {
   namespace Express {
     interface Request {
       rawBody?: Buffer;
+      webhookBusinessId?: string;
     }
   }
 }

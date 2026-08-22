@@ -2,6 +2,7 @@ import { Request, Response, Router } from 'express';
 import { adminAuthMiddleware } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { requireAdmin } from '../middleware/requireAdmin.js';
+import { RequestHandler } from 'express';
 import { adminService } from '../services/admin.service.js';
 import { ApiResponse } from '../types/index.js';
 import { ValidationError } from '../utils/errors.js';
@@ -10,9 +11,9 @@ type AdminService = Pick<typeof adminService,
   'getUsageOverview' | 'listPendingPayments' | 'listAllPayments' | 'verifyPayment' | 'getAdminAuditLog' | 'listTenants' | 'updateTenantPlan' | 'getPaymentProof'
 >;
 
-export function createAdminRouter(service: AdminService = adminService) {
+export function createAdminRouter(service: AdminService = adminService, adminGuard: RequestHandler = requireAdmin) {
   const router = Router();
-  router.use(adminAuthMiddleware, requireAdmin);
+  router.use(adminAuthMiddleware, adminGuard);
 
   router.get('/usage/overview', asyncHandler(async (_req: Request, res: Response) => {
     const data = await service.getUsageOverview();

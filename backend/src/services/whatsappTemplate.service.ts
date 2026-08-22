@@ -5,7 +5,7 @@ import { WhatsAppResponse } from '../types/index.js';
 import { logger } from '../utils/logger.js';
 import { TIMEOUTS } from '../config/constants.js';
 import { env } from '../config/env.js';
-import { decryptSecret } from '../utils/secrets.js';
+import { decryptTenantSecret } from '../utils/secrets.js';
 
 export interface TemplateComponent {
   type: 'header' | 'body' | 'button';
@@ -66,7 +66,7 @@ export class WhatsAppTemplateService {
     }
 
     const apiBase = `https://graph.facebook.com/${env.WHATSAPP_GRAPH_VERSION || 'v23.0'}`;
-    const token = decryptSecret(business.whatsappAccessToken);
+    const token = decryptTenantSecret(business.id, business.whatsappAccessToken);
 
     const payload: Record<string, any> = {
       messaging_product: 'whatsapp',

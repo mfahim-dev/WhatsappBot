@@ -8,7 +8,15 @@ import type { BusinessDashboardSummary } from '@shared/types'
 let cachedBusinesses: BusinessDashboardSummary[] | null = null
 let fetchPromise: Promise<BusinessDashboardSummary[]> | null = null
 let cacheTimestamp = 0
+let cacheGeneration = 0
 const CACHE_TTL_MS = 60_000
+
+export function clearBusinessSelectionCache() {
+  cacheGeneration += 1
+  cachedBusinesses = null
+  fetchPromise = null
+  cacheTimestamp = 0
+}
 
 async function fetchBusinessesCached(force = false): Promise<BusinessDashboardSummary[]> {
   const now = Date.now()
@@ -16,17 +24,21 @@ async function fetchBusinessesCached(force = false): Promise<BusinessDashboardSu
     return cachedBusinesses
   }
   if (!fetchPromise) {
-    fetchPromise = api
+    const requestGeneration = cacheGeneration
+    const request = api
       .get('/businesses')
       .then((res: any) => {
         const items = (res.data || []) as BusinessDashboardSummary[]
-        cachedBusinesses = items
-        cacheTimestamp = Date.now()
+        if (requestGeneration === cacheGeneration) {
+          cachedBusinesses = items
+          cacheTimestamp = Date.now()
+        }
         return items
       })
       .finally(() => {
-        fetchPromise = null
+        if (fetchPromise === request) fetchPromise = null
       })
+    fetchPromise = request
   }
   return fetchPromise
 }

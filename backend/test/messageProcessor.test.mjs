@@ -3,10 +3,17 @@ import assert from 'node:assert/strict';
 import { createMessageJobProcessor } from '../dist/workers/messageProcessor.js';
 
 function fixture({ canProcess = true, sendError = null } = {}) {
-  const calls = { messageCreates: [], messageUpdates: [], leadUpserts: [], events: [], incremented: 0 };
+  const calls = { messageCreates: [], messageUpdates: [], leadUpserts: [], events: [], reserved: 0, webhookUpdates: [] };
   const conversation = { id: 'conversation-1', businessId: 'business-1', customerName: 'Sana', isHumanTakeover: false };
   let messageNumber = 0;
   const prisma = {
+    webhookEvent: {
+      findUnique: async ({ where }) => where.id === 'event-1' ? {
+        id: 'event-1', businessId: 'business-1', eventType: 'message_received', processed: false,
+        payload: { message: { from: '923001234567', customerName: 'Sana', text: 'I want to book an appointment', messageId: 'wamid.incoming' } },
+      } : null,
+      update: async (args) => { calls.webhookUpdates.push(args); return args.data; },
+    },
     conversation: {
       findUnique: async () => conversation,
       create: async () => conversation,
@@ -23,7 +30,12 @@ function fixture({ canProcess = true, sendError = null } = {}) {
   };
   const dependencies = {
     prisma,
-    businessService: { checkMessageLimit: async () => canProcess, incrementMessageCount: async () => { calls.incremented += 1; } },
+    businessService: {
+      reserveMessageQuota: async () => {
+        if (!canProcess) throw Object.assign(new Error('quota'), { code: 'RATE_LIMIT_EXCEEDED' });
+        calls.reserved += 1;
+      },
+    },
     aiService: { getDefaultPrompt: async () => 'system', generateResponse: async () => ({ content: 'Approved reply', tokensUsed: 12 }) },
     whatsappService: { sendMessage: async () => { if (sendError) throw sendError; return 'wamid.reply'; } },
     publishBusinessEvent: (event) => calls.events.push(event),
@@ -31,7 +43,15 @@ function fixture({ canProcess = true, sendError = null } = {}) {
   return { calls, dependencies };
 }
 
-const job = { data: { businessId: 'business-1', message: { from: '923001234567', customerName: 'Sana', text: 'I want to book an appointment', messageId: 'wamid.incoming' } } };
+const job = { data: { eventId: 'event-1' } };
+
+test('BullMQ processor rejects jobs that directly select a tenant', async () => {
+  const { dependencies } = fixture();
+  await assert.rejects(
+    () => createMessageJobProcessor(dependencies)({ data: { businessId: 'business-2', message: {} } }),
+    /eventId is required/
+  );
+});
 
 test('BullMQ processor persists incoming/outgoing messages, creates a lead, and sends WhatsApp', async () => {
   const { calls, dependencies } = fixture();
@@ -41,7 +61,8 @@ test('BullMQ processor persists incoming/outgoing messages, creates a lead, and 
   assert.equal(calls.messageCreates[1].deliveryStatus, 'pending');
   assert.equal(calls.messageUpdates[0].data.deliveryStatus, 'sent');
   assert.equal(calls.leadUpserts.length, 1);
-  assert.equal(calls.incremented, 1);
+  assert.equal(calls.reserved, 1);
+  assert.equal(calls.webhookUpdates.at(-1).data.processed, true);
   assert.ok(calls.events.some((event) => event.type === 'lead.updated'));
 });
 

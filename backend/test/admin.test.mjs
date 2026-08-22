@@ -11,6 +11,7 @@ import { generateToken } from '../dist/middleware/auth.js';
 const noLimit = (_req, _res, next) => next();
 const admin = { id: 'admin-1', email: 'owner@platform.test', fullName: 'Website Owner', role: 'ADMIN' };
 const owner = { id: 'owner-1', email: 'customer@test.test', fullName: 'Customer', role: 'OWNER' };
+const testAdminGuard = (req, res, next) => req.user?.role === 'ADMIN' ? next() : res.status(403).json({ success: false });
 
 function appWith(path, router) {
   const app = express();
@@ -60,7 +61,7 @@ test('admin routes reject a normal session and accept the dedicated ADMIN sessio
     verifyPayment: async () => ({}),
     getAdminAuditLog: async () => [],
   };
-  const app = appWith('/api/admin', createAdminRouter(service));
+  const app = appWith('/api/admin', createAdminRouter(service, testAdminGuard));
   const adminToken = generateToken({ userId: admin.id, email: admin.email, role: 'ADMIN' });
   const ownerToken = generateToken({ userId: owner.id, email: owner.email, role: 'OWNER' });
 
@@ -80,7 +81,7 @@ test('payment verification route passes the authenticated website owner identity
     getAdminAuditLog: async () => [],
     verifyPayment: async (...args) => { calls.push(args); return { id: 'payment-1', status: 'succeeded' }; },
   };
-  const app = appWith('/api/admin', createAdminRouter(service));
+  const app = appWith('/api/admin', createAdminRouter(service, testAdminGuard));
   const token = generateToken({ userId: admin.id, email: admin.email, role: 'ADMIN' });
   const response = await request(app).patch('/api/admin/payments/payment-1/verify')
     .set('Cookie', `wa_admin_session=${token}`).send({ status: 'succeeded', fundsVerified: true });

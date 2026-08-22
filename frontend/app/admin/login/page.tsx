@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react'
 import api from '@/lib/api'
+import { clearQueryCache } from '@/lib/queryCache'
 
 export default function AdminLoginPage() {
   const router = useRouter()
@@ -33,6 +34,7 @@ export default function AdminLoginPage() {
         return
       }
 
+      clearQueryCache()
       router.push('/admin')
       router.refresh()
     } catch (err: any) {

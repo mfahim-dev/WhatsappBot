@@ -9,8 +9,17 @@ import { AuthenticationError, AuthorizationError, NotFoundError, ValidationError
 import { createLeadStatusCounts, isLeadStatus, parseLeadUpdate } from '../services/leadWorkflow.js';
 import { buildLeadAnalytics, getLeadAnalyticsWindow, parseLeadAnalyticsPeriod } from '../services/leadAnalytics.js';
 import { publishBusinessEvent, subscribeToBusiness } from '../services/realtime.js';
+import { businessService } from '../services/business.service.js';
+import { consumeTenantRateLimit } from '../middleware/rateLimits.js';
 
 const router = Router();
+
+export function escapeCsvCell(val: unknown): string {
+  if (val === null || val === undefined) return '""';
+  let str = String(val);
+  if (/^\s*[=+\-@\t\r]/.test(str)) str = `'${str}`;
+  return `"${str.replace(/"/g, '""')}"`;
+}
 
 // All routes require authentication
 router.use(authMiddleware);
@@ -172,25 +181,19 @@ router.get(
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.setHeader('Cache-Control', 'no-cache');
 
-    const escapeCsv = (val: unknown): string => {
-      if (val === null || val === undefined) return '""';
-      const str = String(val);
-      return `"${str.replace(/"/g, '""')}"`;
-    };
-
     // UTF-8 BOM + Header
     res.write('\uFEFFDate,Customer Name,Phone,Service,Preferred Time,Status,Notes\r\n');
 
     for (const lead of leads) {
       const date = lead.createdAt ? lead.createdAt.toISOString().slice(0, 10) : '';
       const row = [
-        escapeCsv(date),
-        escapeCsv(lead.customerName || ''),
-        escapeCsv(lead.customerPhone || ''),
-        escapeCsv(lead.requestedService || ''),
-        escapeCsv(lead.preferredTime || ''),
-        escapeCsv(lead.status || ''),
-        escapeCsv(lead.notes || ''),
+        escapeCsvCell(date),
+        escapeCsvCell(lead.customerName || ''),
+        escapeCsvCell(lead.customerPhone || ''),
+        escapeCsvCell(lead.requestedService || ''),
+        escapeCsvCell(lead.preferredTime || ''),
+        escapeCsvCell(lead.status || ''),
+        escapeCsvCell(lead.notes || ''),
       ].join(',');
       res.write(`${row}\r\n`);
     }
@@ -367,14 +370,23 @@ router.post(
     });
     if (!conversation) throw new NotFoundError('Conversation');
 
+    await consumeTenantRateLimit(conversation.businessId, 'manual-reply', 60, 60_000);
+
     const isSimulator = conversation.customerPhoneNumber === 'simulator-customer';
-    const whatsappMessageId = isSimulator
-      ? undefined
-      : await whatsappService.sendMessage(
+    let whatsappMessageId: string | undefined;
+    if (!isSimulator) {
+      await businessService.reserveMessageQuota(conversation.businessId);
+      try {
+        whatsappMessageId = await whatsappService.sendMessage(
           conversation.businessId,
           conversation.customerPhoneNumber,
           message
         );
+      } catch (error) {
+        await businessService.refundMessageQuota(conversation.businessId);
+        throw error;
+      }
+    }
     const saved = await prisma.message.create({
       data: {
         conversationId: conversation.id,

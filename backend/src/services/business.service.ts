@@ -1,7 +1,8 @@
 import { prisma } from '../config/database.js';
+import crypto from 'node:crypto';
 import { validateBusinessName, validateWhatsAppPhoneNumber } from '../utils/validators.js';
-import { NotFoundError, ConflictError, AuthorizationError } from '../utils/errors.js';
-import { encryptSecret } from '../utils/secrets.js';
+import { NotFoundError, ConflictError, AuthorizationError, RateLimitError } from '../utils/errors.js';
+import { encryptTenantSecret } from '../utils/secrets.js';
 
 export class BusinessService {
   async createBusiness(
@@ -38,8 +39,10 @@ export class BusinessService {
       throw new ConflictError('WhatsApp number already registered');
     }
 
+    const businessId = crypto.randomUUID();
     const business = await prisma.business.create({
       data: {
+        id: businessId,
         userId,
         name: input.name,
         description: input.description,
@@ -50,7 +53,7 @@ export class BusinessService {
         whatsappPhoneNumber: input.whatsappPhoneNumber || null,
         whatsappPhoneNumberId: input.whatsappPhoneNumberId || null,
         whatsappBusinessId: input.whatsappBusinessId || null,
-        whatsappAccessToken: input.whatsappAccessToken ? encryptSecret(input.whatsappAccessToken) : null,
+        whatsappAccessToken: input.whatsappAccessToken ? encryptTenantSecret(businessId, input.whatsappAccessToken) : null,
         knowledgeBase: input.knowledgeBase || '',
         structuredKnowledge: input.structuredKnowledge as any,
         assistantName: input.assistantName || 'Business Assistant',
@@ -167,7 +170,7 @@ export class BusinessService {
       whatsappPhoneNumber: updates.whatsappPhoneNumber || undefined,
       whatsappPhoneNumberId: updates.whatsappPhoneNumberId || undefined,
       whatsappBusinessId: updates.whatsappBusinessId || undefined,
-      whatsappAccessToken: updates.whatsappAccessToken ? encryptSecret(updates.whatsappAccessToken) : undefined,
+      whatsappAccessToken: updates.whatsappAccessToken ? encryptTenantSecret(businessId, updates.whatsappAccessToken) : undefined,
     };
     const updated = await prisma.business.update({
       where: { id: businessId },
@@ -189,26 +192,27 @@ export class BusinessService {
     return business;
   }
 
-  async checkMessageLimit(businessId: string): Promise<boolean> {
-    const business = await prisma.business.findUnique({
-      where: { id: businessId },
-    });
-
-    if (!business) {
-      throw new NotFoundError('Business');
+  async reserveMessageQuota(businessId: string) {
+    const reserved = await prisma.$queryRaw<Array<{ id: string }>>`
+      UPDATE "Business"
+      SET "messagesUsedThisMonth" = "messagesUsedThisMonth" + 1,
+          "updatedAt" = NOW()
+      WHERE "id" = ${businessId}
+        AND "isActive" = TRUE
+        AND "messagesUsedThisMonth" < "monthlyMessageLimit"
+      RETURNING "id"
+    `;
+    if (reserved.length === 0) {
+      const exists = await prisma.business.findUnique({ where: { id: businessId }, select: { id: true } });
+      if (!exists) throw new NotFoundError('Business');
+      throw new RateLimitError('Monthly tenant message quota exhausted');
     }
-
-    return business.messagesUsedThisMonth < business.monthlyMessageLimit;
   }
 
-  async incrementMessageCount(businessId: string) {
-    await prisma.business.update({
-      where: { id: businessId },
-      data: {
-        messagesUsedThisMonth: {
-          increment: 1,
-        },
-      },
+  async refundMessageQuota(businessId: string) {
+    await prisma.business.updateMany({
+      where: { id: businessId, messagesUsedThisMonth: { gt: 0 } },
+      data: { messagesUsedThisMonth: { decrement: 1 } },
     });
   }
 

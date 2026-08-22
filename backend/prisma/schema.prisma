@@ -153,6 +153,7 @@ model WebhookEvent {
   business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
   
   eventType  String   // "message_received", "message_sent", "status_update"
+  externalId String?
   payload    Json
   processed  Boolean  @default(false)
   error      String?  @db.Text
@@ -161,6 +162,7 @@ model WebhookEvent {
   
   @@index([businessId])
   @@index([processed])
+  @@unique([businessId, externalId])
 }
 
 model Lead {

@@ -8,6 +8,8 @@ import { AuthenticationError, NotFoundError, ValidationError } from '../utils/er
 import { getClaudeRates } from '../services/aiPricing.js';
 import { pausedResponse } from '../services/previewEngine.js';
 import { publishBusinessEvent } from '../services/realtime.js';
+import { businessService } from '../services/business.service.js';
+import { consumeTenantRateLimit } from '../middleware/rateLimits.js';
 
 const router = Router();
 const SIMULATOR_PHONE = 'simulator-customer';
@@ -55,6 +57,7 @@ router.get(
     ]);
 
     if (!business) throw new NotFoundError('Business');
+
     res.json({
       success: true,
       data: { status: getSimulatorStatus(), business, conversation },
@@ -78,6 +81,8 @@ router.post(
       where: { id: businessId, userId: req.user.userId },
     });
     if (!business) throw new NotFoundError('Business');
+
+    await consumeTenantRateLimit(business.id, 'simulator', 30, 60_000);
 
     let conversation = await prisma.conversation.findUnique({
       where: { businessId_customerPhoneNumber: { businessId, customerPhoneNumber: SIMULATOR_PHONE } },
@@ -129,16 +134,23 @@ router.post(
       reply = business.isBotPaused ? pausedResponse(business.language) : preview.content;
       mode = 'handoff';
     } else if (env.ANTHROPIC_API_KEY) {
+      await businessService.reserveMessageQuota(businessId);
       const prompt = await aiService.getDefaultPrompt(businessId);
-      const response = await aiService.generateResponse({
-        conversationHistory: history.reverse().map((message) => ({
-          role: message.role as 'user' | 'assistant',
-          content: message.content,
-        })),
-        businessSystemPrompt: prompt,
-        userMessage: text,
-        language: business.language,
-      });
+      let response;
+      try {
+        response = await aiService.generateResponse({
+          conversationHistory: history.reverse().map((message) => ({
+            role: message.role as 'user' | 'assistant',
+            content: message.content,
+          })),
+          businessSystemPrompt: prompt,
+          userMessage: text,
+          language: business.language,
+        });
+      } catch (error) {
+        await businessService.refundMessageQuota(businessId);
+        throw error;
+      }
       reply = response.content;
       mode = 'ai';
     } else {

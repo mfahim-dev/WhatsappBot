@@ -5,6 +5,7 @@ type CacheEntry = {
 
 const cache = new Map<string, CacheEntry>()
 const inFlight = new Map<string, Promise<unknown>>()
+let cacheGeneration = 0
 
 export function peekQuery<T>(key: string): T | undefined {
   return cache.get(key)?.value as T | undefined
@@ -22,9 +23,12 @@ export async function queryOnce<T>(
   const pending = inFlight.get(key)
   if (pending) return pending as Promise<T>
 
+  const requestGeneration = cacheGeneration
   const request = loader()
     .then((value) => {
-      cache.set(key, { value, expiresAt: Date.now() + ttlMs })
+      if (requestGeneration === cacheGeneration) {
+        cache.set(key, { value, expiresAt: Date.now() + ttlMs })
+      }
       return value
     })
     .finally(() => inFlight.delete(key))
@@ -41,4 +45,10 @@ export function invalidateQueries(prefix: string) {
   for (const key of cache.keys()) {
     if (key.startsWith(prefix)) cache.delete(key)
   }
+}
+
+export function clearQueryCache() {
+  cacheGeneration += 1
+  cache.clear()
+  inFlight.clear()
 }

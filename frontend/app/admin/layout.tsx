@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { Building2, History, LayoutDashboard, LogOut, Receipt, ShieldCheck } from 'lucide-react'
 import api from '@/lib/api'
 import type { User } from '@shared/types'
+import { clearQueryCache } from '@/lib/queryCache'
 
 const links = [
   ['/admin', 'Overview', LayoutDashboard],
@@ -48,7 +49,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   const logout = async () => {
-    try { await api.post('/auth/admin-logout') } finally { router.replace('/admin/login') }
+    try { await api.post('/auth/admin-logout') } finally {
+      clearQueryCache()
+      router.replace('/admin/login')
+      router.refresh()
+    }
   }
 
   return (

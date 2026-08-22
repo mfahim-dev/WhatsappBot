@@ -11,7 +11,6 @@ import simulatorRoutes from './routes/simulator.js';
 import eventsRoutes from './routes/events.js';
 import adminRoutes from './routes/admin.js';
 import { errorHandler } from './middleware/errorHandler.js';
-import { webhookRateLimit } from './middleware/rateLimits.js';
 import { requestMonitoring } from './middleware/requestMonitoring.js';
 import { checkDependencies } from './services/health.js';
 
@@ -50,7 +49,6 @@ export function createApp() {
   app.use('/api/businesses', businessRoutes);
   app.use('/api/conversations', conversationRoutes);
   app.use('/api/events', eventsRoutes);
-  app.use('/api/whatsapp/webhook', webhookRateLimit);
   app.use('/api/whatsapp', whatsappRoutes);
   app.use('/api/billing', billingRoutes);
   app.use('/api/admin', adminRoutes);
