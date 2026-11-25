@@ -69,6 +69,36 @@ test('refuses diagnosis and treatment suitability decisions', () => {
   assert.match(result.content, /cannot diagnose|cannot.*suitable/i);
 });
 
+test('escalates every inflected form of a clinic medical-advice keyword', () => {
+  for (const message of [
+    'Can you diagnose my rash?',
+    'I need a diagnosis',
+    'Can you prescribe something?',
+    'Do I need a prescription?',
+    'I am pregnant, can I get Botox?',
+    'Can I book Botox during pregnancy?',
+    'Any contraindications for fillers?',
+    'Which medicines should I stop?',
+  ]) {
+    const result = evaluatePreviewResponse(business, message);
+    assert.equal(result.intent, 'medical_advice', message);
+    assert.equal(result.safetyHandoff, true, message);
+  }
+});
+
+test('escalates common breathing-emergency phrasings', () => {
+  for (const message of ["I can't breathe after the filler", 'I cant breathe', 'I can’t breathe', 'I can not breathe']) {
+    const result = evaluatePreviewResponse(business, message);
+    assert.equal(result.intent, 'urgent', message);
+    assert.equal(result.safetyHandoff, true, message);
+  }
+});
+
+test('does not apply clinic safety rules to non-clinic businesses', () => {
+  const result = evaluatePreviewResponse({ ...business, industry: 'restaurant' }, 'Do you have a prescription menu?');
+  assert.equal(result.safetyHandoff, false);
+});
+
 test('formats structured knowledge into clean readable text for system prompts', async () => {
   const { formatStructuredKnowledge } = await import('../dist/services/ai.service.js');
   const formatted = formatStructuredKnowledge({

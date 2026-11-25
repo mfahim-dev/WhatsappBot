@@ -81,6 +81,74 @@ test('BullMQ processor marks the pending reply failed when WhatsApp rejects deli
   assert.ok(calls.events.some((event) => event.type === 'message.status'));
 });
 
+function clinicFixture(text) {
+  const result = fixture();
+  const { dependencies, calls } = result;
+  calls.conversationUpdates = [];
+  calls.aiCalls = 0;
+  calls.sent = [];
+  dependencies.prisma.webhookEvent.findUnique = async () => ({
+    id: 'event-1', businessId: 'business-1', eventType: 'message_received', processed: false,
+    payload: { message: { from: '923001234567', customerName: 'Sana', text, messageId: 'wamid.incoming' } },
+  });
+  dependencies.prisma.business.findUnique = async () => ({
+    id: 'business-1', userId: 'user-1', name: 'Example Aesthetics', industry: 'aesthetic_clinic', language: 'english',
+    isBotPaused: false, knowledgeBase: 'Botox: PKR 30,000', welcomeMessage: 'Welcome!',
+  });
+  const originalUpdate = dependencies.prisma.conversation.update;
+  dependencies.prisma.conversation.update = async (args) => { calls.conversationUpdates.push(args); return originalUpdate(args); };
+  dependencies.aiService.generateResponse = async () => { calls.aiCalls += 1; return { content: 'AI reply', tokensUsed: 1 }; };
+  dependencies.whatsappService.sendMessage = async (_businessId, _to, body) => { calls.sent.push(body); return 'wamid.safety'; };
+  return result;
+}
+
+test('BullMQ processor sends the emergency reply and hands off urgent clinic messages without calling AI', async () => {
+  const { calls, dependencies } = clinicFixture('I have chest pain and cannot breathe');
+  const result = await createMessageJobProcessor(dependencies)(job);
+  assert.equal(result.handedOff, true);
+  assert.equal(result.safetyIntent, 'urgent');
+  assert.equal(calls.aiCalls, 0);
+  assert.deepEqual(calls.sent.length, 1);
+  assert.match(calls.sent[0], /emergency/i);
+  assert.ok(calls.conversationUpdates.some((args) => args.data.isHumanTakeover === true));
+  assert.ok(calls.events.some((event) => event.type === 'takeover_updated' && event.data.isHumanTakeover === true));
+  assert.equal(calls.messageCreates.at(-1).role, 'assistant');
+  assert.equal(calls.messageUpdates.at(-1).data.deliveryStatus, 'sent');
+  assert.equal(calls.webhookUpdates.at(-1).data.processed, true);
+});
+
+test('BullMQ processor refuses medical advice for clinics and hands off to staff', async () => {
+  const { calls, dependencies } = clinicFixture('I am pregnant, can I get Botox?');
+  const result = await createMessageJobProcessor(dependencies)(job);
+  assert.equal(result.safetyIntent, 'medical_advice');
+  assert.equal(calls.aiCalls, 0);
+  assert.match(calls.sent[0], /cannot diagnose/i);
+  assert.ok(calls.conversationUpdates.some((args) => args.data.isHumanTakeover === true));
+});
+
+test('BullMQ processor still sends the emergency reply when the customer also asks for staff', async () => {
+  const { calls, dependencies } = clinicFixture('Severe bleeding after treatment, get me a staff member');
+  const result = await createMessageJobProcessor(dependencies)(job);
+  assert.equal(result.safetyIntent, 'urgent');
+  assert.match(calls.sent[0], /emergency/i);
+});
+
+test('BullMQ processor stays silent on safety messages when staff already took over', async () => {
+  const { calls, dependencies } = clinicFixture('I have chest pain');
+  dependencies.prisma.conversation.findUnique = async () => ({ id: 'conversation-1', customerName: 'Sana', isHumanTakeover: true });
+  const result = await createMessageJobProcessor(dependencies)(job);
+  assert.equal(result.handedOff, true);
+  assert.equal(calls.sent.length, 0);
+  assert.equal(calls.aiCalls, 0);
+});
+
+test('BullMQ processor still uses AI for ordinary clinic questions', async () => {
+  const { calls, dependencies } = clinicFixture('What is the Botox price?');
+  const result = await createMessageJobProcessor(dependencies)(job);
+  assert.equal(result.safetyIntent, undefined);
+  assert.equal(calls.aiCalls, 1);
+});
+
 test('BullMQ processor sends welcomeMessage on first customer contact', async () => {
   const { calls, dependencies } = fixture();
   dependencies.prisma.business.findUnique = async () => ({

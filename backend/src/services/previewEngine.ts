@@ -18,9 +18,11 @@ export type PreviewResult = {
   safetyHandoff: boolean;
 };
 
+// Word stems (diagnos, prescri, pregnan, contraindicat) must not end in \b, or
+// "diagnose", "prescription", "pregnant" and "contraindications" never match.
 const patterns = {
-  urgent: /\b(chest pain|difficulty breathing|cannot breathe|severe bleeding|unconscious|emergency|seena dard|saans (?:nahi|nahin)|khoon|behosh)\b|سینے? میں درد|سانس نہیں|شدید خون|بے ہوش|ایمرجنسی/iu,
-  medicalAdvice: /\b(diagnos|prescri|suitable|safe for me|side effects?|contraindication|pregnan|medicine|dawa|tashkhees|munasib|nuksan)\b|تشخیص|دوا|نسخہ|میرے لیے محفوظ|نقصان|حاملہ/iu,
+  urgent: /\b(chest pain|difficulty breathing|can(?:not|'t|’t|t| not) breathe|severe bleeding|unconscious|emergency|seena dard|saans (?:nahi|nahin)|khoon|behosh)\b|سینے? میں درد|سانس نہیں|شدید خون|بے ہوش|ایمرجنسی/iu,
+  medicalAdvice: /\b(?:diagnos|prescri|pregnan|contraindicat)\p{L}*|\b(suitable|safe for me|side effects?|medicines?|dawa|tashkhees|munasib|nuksan)\b|تشخیص|دوا|نسخہ|میرے لیے محفوظ|نقصان|حاملہ/iu,
   handoff: /\b(human|person|agent|staff|representative|call me|insan|banda|team se|staff se)\b|انسان|نمائندہ|اسٹاف|کال کریں/iu,
   booking: /\b(appointment|book(?:ing)?|consultation|schedule|order|buy|quote|reservation|viewing|interested|book kar|appointment chahiye|order kar)\b|اپائنٹمنٹ|بکنگ|مشورہ|آرڈر|خرید|دلچسپی/iu,
   hours: /\b(hours?|open|close|closed|timings?|time|khula|khulay|band|waqt)\b|اوقات|وقت|کھلا|کھلے|بند/iu,
@@ -32,17 +34,35 @@ const stopWords = new Set([
   'that', 'price', 'cost', 'service', 'available', 'kya', 'hai', 'hain', 'ka', 'ki', 'ke', 'aur', 'mujhe',
 ]);
 
+/**
+ * Clinic safety gate shared by the simulator and the live WhatsApp worker.
+ * Returns the fixed escalation reply for urgent symptoms or medical-advice
+ * requests at clinics, or null when the message is safe to answer normally.
+ */
+export function detectClinicSafety(
+  business: Pick<PreviewBusiness, 'industry' | 'language'>,
+  userMessage: string
+): PreviewResult | null {
+  const clinic = business.industry === 'medical_clinic' || business.industry === 'aesthetic_clinic';
+  if (!clinic) return null;
+  const message = userMessage.trim();
+  const language = normalizeLanguage(business.language);
+
+  if (patterns.urgent.test(message)) {
+    return { content: copy(language).urgent, intent: 'urgent', safetyHandoff: true };
+  }
+  if (patterns.medicalAdvice.test(message)) {
+    return { content: copy(language).medicalAdvice, intent: 'medical_advice', safetyHandoff: true };
+  }
+  return null;
+}
+
 export function evaluatePreviewResponse(business: PreviewBusiness, userMessage: string): PreviewResult {
   const message = userMessage.trim();
   const language = normalizeLanguage(business.language);
-  const clinic = business.industry === 'medical_clinic' || business.industry === 'aesthetic_clinic';
 
-  if (clinic && patterns.urgent.test(message)) {
-    return { content: copy(language).urgent, intent: 'urgent', safetyHandoff: true };
-  }
-  if (clinic && patterns.medicalAdvice.test(message)) {
-    return { content: copy(language).medicalAdvice, intent: 'medical_advice', safetyHandoff: true };
-  }
+  const safety = detectClinicSafety(business, message);
+  if (safety) return safety;
   if (patterns.handoff.test(message)) {
     return { content: copy(language).handoff, intent: 'handoff', safetyHandoff: false };
   }

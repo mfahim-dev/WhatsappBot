@@ -9,6 +9,7 @@ import { logger } from '../utils/logger.js';
 import { QUEUE_NAMES } from '../config/constants.js';
 import { publishBusinessEvent } from '../services/realtime.js';
 import { releaseTenantQueueSlot } from '../middleware/rateLimits.js';
+import { detectClinicSafety } from '../services/previewEngine.js';
 
 type ProcessorDependencies = {
   prisma: typeof prisma;
@@ -101,7 +102,11 @@ export function createMessageJobProcessor(dependencies: ProcessorDependencies = 
       const text = (message.text || '').toLowerCase();
       const takeover = ['human', 'person', 'agent', 'staff', 'call me', 'representative'].some((keyword) => text.includes(keyword));
       const lead = ['appointment', 'book', 'booking', 'consultation', 'schedule', 'order', 'buy', 'quote', 'reservation', 'viewing', 'interested'].some((keyword) => text.includes(keyword));
-      if (takeover || business.isBotPaused || conversation.isHumanTakeover) {
+      const safety = message.text ? detectClinicSafety(business, message.text) : null;
+      const staffInControl = business.isBotPaused || conversation.isHumanTakeover;
+      // A safety match also hands off, but must first send its escalation reply,
+      // so it overrides a plain "staff"/"human" keyword takeover.
+      if (staffInControl || (takeover && !safety)) {
         await prisma.conversation.update({ where: { id: conversation.id }, data: { isHumanTakeover: true } });
         publishBusinessEvent({
           type: 'takeover_updated',
@@ -126,6 +131,39 @@ export function createMessageJobProcessor(dependencies: ProcessorDependencies = 
           data: { conversationId: conversation.id, leadId: leadRecord?.id },
         });
         publishBusinessEvent({ type: 'lead.updated', businessId, data: { conversationId: conversation.id } });
+      }
+
+      if (safety) {
+        // Clinic safety: never let the AI answer urgent symptoms or medical-advice
+        // requests. Send the fixed escalation reply, then hand off to staff. The
+        // reply is sent before the takeover flag is set so a retried job still sends it.
+        const safetyMessage = await prisma.message.create({
+          data: { conversationId: conversation.id, role: 'assistant', content: safety.content, deliveryStatus: 'pending' },
+        });
+        pendingMessageId = safetyMessage.id;
+        const safetyMessageId = await whatsappService.sendMessage(businessId, message.from, safety.content);
+        await prisma.message.update({
+          where: { id: safetyMessage.id },
+          data: { whatsappMessageId: safetyMessageId, deliveryStatus: 'sent', statusUpdatedAt: new Date() },
+        });
+        await prisma.conversation.update({ where: { id: conversation.id }, data: { isHumanTakeover: true } });
+        publishBusinessEvent({
+          type: 'new_message',
+          businessId,
+          data: { conversationId: conversation.id, messageId: safetyMessage.id, role: 'assistant', content: safety.content },
+        });
+        publishBusinessEvent({
+          type: 'takeover_updated',
+          businessId,
+          data: { conversationId: conversation.id, isHumanTakeover: true },
+        });
+        publishBusinessEvent({ type: 'conversation.updated', businessId, data: { conversationId: conversation.id } });
+        return complete({
+          conversationId: conversation.id,
+          responseMessageId: safetyMessageId,
+          handedOff: true,
+          safetyIntent: safety.intent,
+        });
       }
 
       if (history.length === 0 && business.welcomeMessage?.trim()) {
