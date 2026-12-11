@@ -11,6 +11,7 @@ import { publishBusinessEvent } from '../services/realtime.js';
 import { releaseTenantQueueSlot } from '../middleware/rateLimits.js';
 import { detectClinicSafety } from '../services/previewEngine.js';
 import { appointmentService as defaultAppointmentService } from '../services/appointment.service.js';
+import { codService as defaultCodService } from '../services/cod.service.js';
 
 type ProcessorDependencies = {
   prisma: typeof prisma;
@@ -18,11 +19,18 @@ type ProcessorDependencies = {
   aiService: typeof aiService;
   businessService: typeof businessService;
   publishBusinessEvent: typeof publishBusinessEvent;
-  appointmentService?: Pick<typeof defaultAppointmentService, 'handleCustomerReply'>;
+  appointmentService?: Partial<Pick<typeof defaultAppointmentService, 'handleCustomerReply' | 'scheduleSilentLeadFollowUp'>>;
+  codService?: Partial<Pick<typeof defaultCodService, 'handleCustomerReply'>>;
 };
 
 export function createMessageJobProcessor(dependencies: ProcessorDependencies = {
-  prisma, whatsappService, aiService, businessService, publishBusinessEvent, appointmentService: defaultAppointmentService,
+  prisma,
+  whatsappService,
+  aiService,
+  businessService,
+  publishBusinessEvent,
+  appointmentService: defaultAppointmentService,
+  codService: defaultCodService,
 }) {
   return async (job: { data: any }) => {
     const {
@@ -32,6 +40,7 @@ export function createMessageJobProcessor(dependencies: ProcessorDependencies = 
       businessService,
       publishBusinessEvent,
       appointmentService = defaultAppointmentService,
+      codService = defaultCodService,
     } = dependencies;
     const eventId = typeof job.data?.eventId === 'string' ? job.data.eventId : '';
     if (!eventId) throw new Error('Invalid message job: eventId is required');
@@ -134,6 +143,16 @@ export function createMessageJobProcessor(dependencies: ProcessorDependencies = 
             create: { businessId, conversationId: conversation.id, customerName: message.customerName, customerPhone: message.from, notes: message.text },
           }),
         ]);
+        if (business.workflowMode === 'appointments' && leadRecord?.id && appointmentService.scheduleSilentLeadFollowUp) {
+          await appointmentService
+            .scheduleSilentLeadFollowUp(business, {
+              leadId: leadRecord.id,
+              conversationId: conversation.id,
+              customerPhone: message.from,
+              customerName: message.customerName || conversation.customerName,
+            })
+            .catch(() => undefined);
+        }
         publishBusinessEvent({
           type: 'new_lead',
           businessId,
@@ -175,7 +194,7 @@ export function createMessageJobProcessor(dependencies: ProcessorDependencies = 
         });
       }
 
-      if (business.workflowMode === 'appointments' && message.text) {
+      if (business.workflowMode === 'appointments' && message.text && appointmentService.handleCustomerReply) {
         const appointmentReply = await appointmentService.handleCustomerReply(
           business,
           message.from,
@@ -224,6 +243,55 @@ export function createMessageJobProcessor(dependencies: ProcessorDependencies = 
             responseMessageId: replyWhatsappId,
             appointmentAction: appointmentReply.action,
             appointmentId: appointmentReply.appointmentId,
+          });
+        }
+      }
+
+      if (business.workflowMode === 'cod_confirmation' && message.text && codService.handleCustomerReply) {
+        const codReply = await codService.handleCustomerReply(business, message.from, message.text);
+        if (codReply) {
+          const replyMsg = await prisma.message.create({
+            data: {
+              conversationId: conversation.id,
+              role: 'assistant',
+              content: codReply.reply,
+              deliveryStatus: 'pending',
+            },
+          });
+          pendingMessageId = replyMsg.id;
+          const replyWhatsappId = await whatsappService.sendMessage(
+            businessId,
+            message.from,
+            codReply.reply
+          );
+          await prisma.message.update({
+            where: { id: replyMsg.id },
+            data: {
+              whatsappMessageId: replyWhatsappId,
+              deliveryStatus: 'sent',
+              statusUpdatedAt: new Date(),
+            },
+          });
+          publishBusinessEvent({
+            type: 'new_message',
+            businessId,
+            data: {
+              conversationId: conversation.id,
+              messageId: replyMsg.id,
+              role: 'assistant',
+              content: codReply.reply,
+            },
+          });
+          publishBusinessEvent({
+            type: 'conversation.updated',
+            businessId,
+            data: { conversationId: conversation.id },
+          });
+          return complete({
+            conversationId: conversation.id,
+            responseMessageId: replyWhatsappId,
+            codAction: codReply.action,
+            codOrderId: codReply.orderId,
           });
         }
       }

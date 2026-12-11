@@ -149,6 +149,12 @@ function LeadPanel({ lead, saving, close, save }: { lead: Lead; saving: boolean;
       <Field label="Preferred date or time" value={form.preferredTime} set={(value) => setForm({ ...form, preferredTime: value })} placeholder="Friday afternoon" />
       <label className="block text-sm font-medium">Internal notes<textarea rows={6} value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} placeholder="Follow-up details for staff" className="mt-2 w-full rounded-xl border border-line px-4 py-3 outline-none" /></label>
       <button disabled={saving} onClick={() => save(form)} className="w-full rounded-full bg-brand px-5 py-3 font-semibold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save lead'}</button>
+      <Link
+        href={`/dashboard/appointments?book=1&name=${encodeURIComponent(form.customerName || '')}&phone=${encodeURIComponent(lead.customerPhone)}&service=${encodeURIComponent(form.requestedService || '')}&leadId=${encodeURIComponent(lead.id)}${lead.conversationId ? `&conversationId=${encodeURIComponent(lead.conversationId)}` : ''}`}
+        className="flex w-full items-center justify-center gap-2 rounded-full border border-[#c9ddd1] bg-brand-soft px-5 py-3 text-sm font-semibold text-brand"
+      >
+        Book appointment slot
+      </Link>
       {lead.conversationId && <Link href={`/dashboard/conversations?conversation=${lead.conversationId}`} className="flex w-full items-center justify-center gap-2 rounded-full border border-line px-5 py-3 text-sm font-semibold"><MessageSquare size={16} />Open customer conversation</Link>}
     </div>
   </aside></div>

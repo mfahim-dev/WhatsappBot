@@ -22,18 +22,19 @@ export interface DaySchedule {
 }
 
 export interface AppointmentConfig {
-  enabled: boolean;
-  slotDurationMinutes: number;
-  bufferMinutes: number;
-  maxAdvanceDays: number;
-  workingHours: Record<WeekdayKey, DaySchedule>;
-  reminder24hEnabled: boolean;
-  reminder2hEnabled: boolean;
-  followUpEnabled: boolean;
-  followUpDelayHours: number;
-  reminderTemplateName: string;
-  followUpTemplateName: string;
-  confirmationMessage: string;
+  enabled: boolean
+  slotDurationMinutes: number
+  bufferMinutes: number
+  maxAdvanceDays: number
+  workingHours: Record<WeekdayKey, DaySchedule>
+  reminder24hEnabled: boolean
+  reminder2hEnabled: boolean
+  followUpEnabled: boolean
+  followUpDelayHours: number
+  leadFollowUp24hEnabled: boolean
+  reminderTemplateName: string
+  followUpTemplateName: string
+  confirmationMessage: string
 }
 
 export interface AppointmentSlot {
@@ -72,6 +73,7 @@ export const DEFAULT_APPOINTMENT_CONFIG: AppointmentConfig = {
   reminder2hEnabled: true,
   followUpEnabled: true,
   followUpDelayHours: 24,
+  leadFollowUp24hEnabled: true,
   reminderTemplateName: '',
   followUpTemplateName: '',
   confirmationMessage: '',
@@ -153,6 +155,10 @@ export function normalizeAppointmentConfig(raw: unknown): AppointmentConfig {
       Number.isFinite(followUpDelay) && followUpDelay >= 1 && followUpDelay <= 168
         ? Math.round(followUpDelay)
         : DEFAULT_APPOINTMENT_CONFIG.followUpDelayHours,
+    leadFollowUp24hEnabled:
+      typeof input.leadFollowUp24hEnabled === 'boolean'
+        ? input.leadFollowUp24hEnabled
+        : DEFAULT_APPOINTMENT_CONFIG.leadFollowUp24hEnabled,
     reminderTemplateName:
       typeof input.reminderTemplateName === 'string'
         ? input.reminderTemplateName.trim().slice(0, 100)
@@ -837,6 +843,10 @@ export class AppointmentService {
       sendConfirmationNow: Boolean(input.sendConfirmationNow),
     });
 
+    await this.cancelSilentLeadFollowUps(business.id, customerPhone, 'Customer booked an appointment').catch(
+      () => undefined
+    );
+
     this.publishBusinessEvent({
       type: 'appointment.updated',
       businessId: business.id,
@@ -844,6 +854,106 @@ export class AppointmentService {
     });
 
     return { ...appointment, reminders };
+  }
+
+  /**
+   * Schedules a single 24-hour WhatsApp follow-up nudge for a silent lead who asked about
+   * pricing/booking but has not yet booked a slot.
+   */
+  async scheduleSilentLeadFollowUp(
+    business: {
+      id: string;
+      name: string;
+      language: string;
+      workflowMode?: string | null;
+      appointmentConfig?: unknown;
+    },
+    params: {
+      leadId: string;
+      conversationId: string;
+      customerPhone: string;
+      customerName?: string | null;
+      delayHours?: number;
+      now?: Date;
+    }
+  ) {
+    const config = normalizeAppointmentConfig(business.appointmentConfig);
+    if (!config.leadFollowUp24hEnabled) return null;
+
+    // Avoid duplicate scheduled 24h follow-ups for the same lead/phone
+    const existing = await this.prisma.scheduledReminder.findFirst({
+      where: {
+        businessId: business.id,
+        customerPhone: params.customerPhone,
+        type: 'lead_followup_24h',
+        status: 'scheduled',
+      },
+    });
+    if (existing) return existing;
+
+    const now = params.now || new Date();
+    const delayMs = (params.delayHours ?? 23) * 60 * 60 * 1000; // 23h stays inside Meta 24h window when possible
+    const scheduledFor = new Date(now.getTime() + delayMs);
+    const name = params.customerName?.trim() || 'there';
+
+    const messageContent =
+      business.language === 'urdu'
+        ? `سلام ${name}، ${business.name} کی طرف سے یاددہانی: کیا آپ اپنی اپائنٹمنٹ یا سروس کے بارے میں مزید معلومات چاہتے ہیں؟ ہم مدد کے لیے حاضر ہیں۔`
+        : business.language === 'roman_urdu'
+          ? `Assalam-o-Alaikum ${name}, ${business.name} ki taraf se quick follow-up: kya aap apni appointment slot ya service details confirm karna chahenge? Reply karein, hum available hain.`
+          : `Hi ${name}, just checking in from ${business.name} — would you like us to reserve an appointment slot or answer any questions about our services?`;
+
+    const channel = config.followUpTemplateName ? 'whatsapp_template' : 'whatsapp_text';
+    const reminder = await this.prisma.scheduledReminder.create({
+      data: {
+        businessId: business.id,
+        leadId: params.leadId,
+        conversationId: params.conversationId,
+        customerPhone: params.customerPhone,
+        type: 'lead_followup_24h',
+        channel,
+        templateName: config.followUpTemplateName || null,
+        messageContent,
+        scheduledFor,
+        status: 'scheduled',
+      },
+    });
+
+    const bullJobId = await this.scheduler.enqueue(reminder.id, delayMs);
+    const updated = await this.prisma.scheduledReminder.update({
+      where: { id: reminder.id },
+      data: { bullJobId },
+    });
+
+    this.publishBusinessEvent({
+      type: 'reminder.updated',
+      businessId: business.id,
+      data: { reminderId: updated.id, status: 'scheduled' },
+    });
+
+    return updated;
+  }
+
+  async cancelSilentLeadFollowUps(businessId: string, customerPhone: string, reason: string) {
+    const pending = await this.prisma.scheduledReminder.findMany({
+      where: {
+        businessId,
+        customerPhone,
+        type: 'lead_followup_24h',
+        status: 'scheduled',
+      },
+    });
+
+    for (const rem of pending) {
+      if (rem.bullJobId) await this.scheduler.remove(rem.bullJobId).catch(() => undefined);
+    }
+
+    if (pending.length > 0) {
+      await this.prisma.scheduledReminder.updateMany({
+        where: { id: { in: pending.map((r) => r.id) } },
+        data: { status: 'cancelled', error: reason },
+      });
+    }
   }
 
   async updateAppointmentStatus(

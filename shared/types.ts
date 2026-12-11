@@ -40,8 +40,17 @@ export type WorkflowMode = 'general' | 'appointments' | 'cod_confirmation'
 export type WeekdayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
 export type AppointmentStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'no_show'
 export type AppointmentSource = 'dashboard' | 'whatsapp' | 'simulator'
-export type ReminderType = 'confirmation' | 'reminder_24h' | 'reminder_2h' | 'followup'
+export type ReminderType =
+  | 'confirmation'
+  | 'reminder_24h'
+  | 'reminder_2h'
+  | 'followup'
+  | 'lead_followup_24h'
+  | 'cod_confirmation'
+  | 'cod_reminder'
 export type ReminderStatus = 'scheduled' | 'processing' | 'sent' | 'failed' | 'cancelled'
+export type StorePlatform = 'shopify' | 'woocommerce'
+export type CodOrderStatus = 'pending' | 'confirmed' | 'cancelled' | 'address_updated'
 
 export interface DaySchedule {
   enabled: boolean
@@ -59,6 +68,7 @@ export interface AppointmentConfig {
   reminder2hEnabled: boolean
   followUpEnabled: boolean
   followUpDelayHours: number
+  leadFollowUp24hEnabled?: boolean
   reminderTemplateName: string
   followUpTemplateName: string
   confirmationMessage: string
@@ -100,6 +110,8 @@ export interface ScheduledReminder {
   id: string
   businessId: string
   appointmentId: string | null
+  leadId?: string | null
+  codOrderId?: string | null
   conversationId: string | null
   customerPhone: string
   type: ReminderType | string
@@ -114,6 +126,74 @@ export interface ScheduledReminder {
   error: string | null
   createdAt: ISODateString
   updatedAt: ISODateString
+}
+
+export interface StoreIntegration {
+  id: string
+  businessId: string
+  platform: StorePlatform | string
+  storeName: string
+  storeDomain: string
+  hasWebhookSecret: boolean
+  hasApiAccessToken: boolean
+  autoSendConfirmation: boolean
+  reminderDelayHours: number
+  isActive: boolean
+  lastWebhookAt: ISODateString | null
+  webhookUrl?: string
+  createdAt: ISODateString
+  updatedAt: ISODateString
+}
+
+export interface CodOrder {
+  id: string
+  businessId: string
+  platform: StorePlatform | 'manual' | string
+  externalOrderId: string
+  orderNumber: string
+  conversationId: string | null
+  customerName: string
+  customerPhone: string
+  shippingAddress: string
+  itemsSummary: string | null
+  totalAmount: number
+  currency: string
+  status: CodOrderStatus | string
+  confirmationSentAt: ISODateString | null
+  confirmedAt: ISODateString | null
+  cancelledAt: ISODateString | null
+  cancelReason: string | null
+  syncedAt: ISODateString | null
+  syncError: string | null
+  createdAt: ISODateString
+  updatedAt: ISODateString
+}
+
+export interface CodOrderStats {
+  total: number
+  pending: number
+  confirmed: number
+  cancelled: number
+  addressUpdated: number
+  confirmationRate: number
+  estimatedRtoSaved: number
+  currency: string
+}
+
+export interface PaddlePlanOption {
+  id: 'starter_usd' | 'growth_usd' | 'scale_usd'
+  name: string
+  amountUsd: number
+  monthlyMessageLimit: number
+  description: string
+  configured: boolean
+}
+
+export interface MetaEmbeddedSignupConfig {
+  enabled: boolean
+  appId: string | null
+  configId: string | null
+  graphVersion: string
 }
 
 export interface AppointmentStats {
@@ -197,13 +277,13 @@ export interface Business {
 
 export type PublicBusiness = Omit<Business, 'whatsappAccessToken' | 'stripeCustomerId'> & {
   setupCompletion: number
-  _count?: { conversations: number; leads: number; appointments?: number }
+  _count?: { conversations: number; leads: number; appointments?: number; codOrders?: number }
 }
 
 export type BusinessDashboardSummary = Pick<PublicBusiness,
   'id' | 'name' | 'industry' | 'assistantName' | 'whatsappPhoneNumber' | 'isBotPaused' |
   'messagesUsedThisMonth' | 'monthlyMessageLimit' | 'setupCompletion' | 'workflowMode' | 'timezone'
-> & { _count: { conversations: number; leads: number; appointments?: number } }
+> & { _count: { conversations: number; leads: number; appointments?: number; codOrders?: number } }
 
 export type BusinessConfigurationInput = {
   name: string
@@ -324,7 +404,12 @@ export interface Payment {
 }
 
 export interface BillingInfo {
-  subscription: { status: string; planId: string | null }
+  subscription: {
+    status: string
+    planId: string | null
+    billingProvider?: 'manual_pkr' | 'paddle_usd' | string
+    billingCurrency?: 'PKR' | 'USD' | string
+  }
   usage: {
     messagesUsedThisMonth: number
     monthlyMessageLimit: number
@@ -340,6 +425,11 @@ export interface BillingInfo {
     isDemo: boolean
     demoMethods?: Array<'raast' | 'bank_transfer'>
   } | null
+  paddle?: {
+    enabled: boolean
+    environment: 'sandbox' | 'production'
+    plans: PaddlePlanOption[]
+  }
 }
 
 export interface AiProviderStatus {

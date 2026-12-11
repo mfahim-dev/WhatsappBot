@@ -94,6 +94,7 @@ const DEFAULT_CONFIG: AppointmentConfig = {
   reminder2hEnabled: true,
   followUpEnabled: true,
   followUpDelayHours: 24,
+  leadFollowUp24hEnabled: true,
   reminderTemplateName: '',
   followUpTemplateName: '',
   confirmationMessage: '',
@@ -123,10 +124,13 @@ export default function AppointmentsPage() {
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
   const [serviceName, setServiceName] = useState('')
+  const [prefillLeadId, setPrefillLeadId] = useState<string | undefined>(undefined)
+  const [prefillConversationId, setPrefillConversationId] = useState<string | undefined>(undefined)
   const [selectedSlot, setSelectedSlot] = useState('')
   const [notes, setNotes] = useState('')
   const [sendConfirmationNow, setSendConfirmationNow] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [prefillHandled, setPrefillHandled] = useState(false)
 
   const loadAll = useCallback(async (id: string) => {
     const [apptRes, remRes, settingsRes, slotsRes]: any[] = await Promise.all([
@@ -144,7 +148,7 @@ export default function AppointmentsPage() {
     if (settingsRes.data) {
       setWorkflowMode((settingsRes.data.workflowMode as WorkflowMode) || 'general')
       setTimezone(settingsRes.data.timezone || 'Asia/Karachi')
-      setConfig(settingsRes.data.appointmentConfig || DEFAULT_CONFIG)
+      setConfig({ ...DEFAULT_CONFIG, ...(settingsRes.data.appointmentConfig || {}) })
     }
     setSlots(slotsRes.data || [])
   }, [search, statusFilter])
@@ -168,6 +172,24 @@ export default function AppointmentsPage() {
     return () => { active = false }
   }, [businessId, businessLoading, loadAll])
 
+  // Auto-open booking modal when navigated via 1-click "Book slot" from Inbox or Leads
+  useEffect(() => {
+    if (loading || prefillHandled || typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('book') !== '1') return
+    void Promise.resolve().then(() => {
+      setPrefillHandled(true)
+      setRescheduleTarget(null)
+      setCustomerName(params.get('name') || '')
+      setCustomerPhone(params.get('phone') || '')
+      setServiceName(params.get('service') || '')
+      setPrefillLeadId(params.get('leadId') || undefined)
+      setPrefillConversationId(params.get('conversationId') || undefined)
+      setSelectedSlot(slots[0]?.start || '')
+      setBookingOpen(true)
+    })
+  }, [loading, prefillHandled, slots])
+
   useInboxEvents(businessId, {
     onAppointment: () => { if (businessId) void loadAll(businessId) },
     onReminder: () => { if (businessId) void loadAll(businessId) },
@@ -187,6 +209,8 @@ export default function AppointmentsPage() {
     setCustomerName('')
     setCustomerPhone('')
     setServiceName('')
+    setPrefillLeadId(undefined)
+    setPrefillConversationId(undefined)
     setNotes('')
     setSelectedSlot(slots[0]?.start || '')
     setSendConfirmationNow(true)
@@ -225,6 +249,8 @@ export default function AppointmentsPage() {
           serviceName,
           slotStart: selectedSlot,
           notes,
+          leadId: prefillLeadId,
+          conversationId: prefillConversationId,
           source: 'dashboard',
           sendConfirmationNow,
         })
@@ -613,8 +639,8 @@ export default function AppointmentsPage() {
               <ModeCard
                 active={workflowMode === 'cod_confirmation'}
                 title="COD order confirmation"
-                badge="Phase 2 Preview"
-                description="Shopify & WooCommerce cash-on-delivery confirmation workflow (coming in Phase 2)."
+                badge="Phase 2 Active"
+                description="Shopify & WooCommerce cash-on-delivery confirmation workflow. Manage stores in COD Orders."
                 onClick={() => setWorkflowMode('cod_confirmation')}
               />
             </div>
@@ -714,7 +740,7 @@ export default function AppointmentsPage() {
 
           <div className="space-y-4 border-t border-line pt-6">
             <h3 className="font-semibold text-ink">Automated WhatsApp reminders & follow-ups</h3>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <label className="flex items-start gap-3 rounded-2xl border border-line p-4 text-sm">
                 <input
                   type="checkbox"
@@ -749,6 +775,18 @@ export default function AppointmentsPage() {
                 <span>
                   <strong className="block text-ink">Post-visit follow-up</strong>
                   <span className="text-xs text-muted">Sends thank-you & re-booking message after visit</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-3 rounded-2xl border border-line p-4 text-sm">
+                <input
+                  type="checkbox"
+                  checked={config.leadFollowUp24hEnabled !== false}
+                  onChange={(e) => setConfig({ ...config, leadFollowUp24hEnabled: e.target.checked })}
+                  className="mt-1 h-4 w-4 accent-brand"
+                />
+                <span>
+                  <strong className="block text-ink">24h silent-lead nudge</strong>
+                  <span className="text-xs text-muted">Follows up once if a lead asked to book but did not reserve a slot</span>
                 </span>
               </label>
             </div>

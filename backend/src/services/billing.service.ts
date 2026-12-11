@@ -3,6 +3,7 @@ import { prisma } from '../config/database.js';
 import { env } from '../config/env.js';
 import { ConflictError, InternalServerError, NotFoundError, ValidationError } from '../utils/errors.js';
 import { encryptSecret } from '../utils/secrets.js';
+import { paddleService } from './paddle.service.js';
 
 export const MANUAL_PLANS = {
   pilot: { amountPkr: 12000, monthlyMessageLimit: 1000 },
@@ -106,7 +107,12 @@ export class BillingService {
     if (!business) throw new NotFoundError('Business');
 
     return {
-      subscription: { status: business.subscriptionStatus, planId: business.subscriptionPlanId },
+      subscription: {
+        status: business.subscriptionStatus,
+        planId: business.subscriptionPlanId,
+        billingProvider: business.billingProvider || 'manual_pkr',
+        billingCurrency: business.billingCurrency || 'PKR',
+      },
       usage: {
         messagesUsedThisMonth: business.messagesUsedThisMonth,
         monthlyMessageLimit: business.monthlyMessageLimit,
@@ -114,6 +120,7 @@ export class BillingService {
       },
       billingCycleStart: business.billingCycleStart,
       manualPaymentDetails: configuredManualPaymentDetails(),
+      paddle: paddleService.getBillingSummary(),
     };
   }
 

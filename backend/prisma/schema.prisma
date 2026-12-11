@@ -66,7 +66,11 @@ model Business {
   
   // Billing
   stripeCustomerId      String?  @unique // Reserved for a future payment-gateway migration
-  subscriptionStatus    String   @default("free") // "free", "active", "canceled"
+  billingProvider       String   @default("manual_pkr") // "manual_pkr", "paddle_usd"
+  billingCurrency       String   @default("PKR")        // "PKR", "USD"
+  paddleCustomerId      String?  @unique
+  paddleSubscriptionId  String?  @unique
+  subscriptionStatus    String   @default("free") // "free", "active", "canceled", "past_due"
   subscriptionPlanId    String?
   monthlyMessageLimit   Int      @default(100)    // Free tier limit
   messagesUsedThisMonth Int      @default(0)
@@ -88,6 +92,8 @@ model Business {
   appointments          Appointment[]
   scheduledReminders    ScheduledReminder[]
   demoLinks             DemoLink[]
+  storeIntegrations     StoreIntegration[]
+  codOrders             CodOrder[]
   
   // Timestamps
   createdAt             DateTime @default(now())
@@ -277,9 +283,11 @@ model ScheduledReminder {
   business          Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
   appointmentId     String?
   appointment       Appointment? @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  leadId            String?
+  codOrderId        String?
   conversationId    String?
   customerPhone     String
-  type              String       // "confirmation", "reminder_24h", "reminder_2h", "followup"
+  type              String       // "confirmation", "reminder_24h", "reminder_2h", "followup", "lead_followup_24h", "cod_confirmation", "cod_reminder"
   channel           String       @default("whatsapp_text") // "whatsapp_text", "whatsapp_template"
   templateName      String?
   messageContent    String       @db.Text
@@ -294,6 +302,8 @@ model ScheduledReminder {
 
   @@index([businessId, status])
   @@index([appointmentId])
+  @@index([leadId])
+  @@index([codOrderId])
   @@index([scheduledFor])
 }
 
@@ -317,5 +327,55 @@ model DemoLink {
 
   @@index([businessId])
   @@index([token])
+}
+
+// ============= PHASE 2: E-COMMERCE COD CONFIRMATION =============
+model StoreIntegration {
+  id                   String    @id @default(cuid())
+  businessId           String
+  business             Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  platform             String    // "shopify", "woocommerce"
+  storeName            String
+  storeDomain          String
+  webhookSecret        String    @db.Text // Encrypted at rest
+  apiAccessToken       String?   @db.Text // Encrypted Shopify Admin token or WooCommerce key:secret
+  autoSendConfirmation Boolean   @default(true)
+  reminderDelayHours   Int       @default(4)
+  isActive             Boolean   @default(true)
+  lastWebhookAt        DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@unique([businessId, platform])
+  @@index([businessId])
+}
+
+model CodOrder {
+  id                 String    @id @default(cuid())
+  businessId         String
+  business           Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  platform           String    // "shopify", "woocommerce", "manual"
+  externalOrderId    String
+  orderNumber        String
+  conversationId     String?
+  customerName       String
+  customerPhone      String
+  shippingAddress    String    @db.Text
+  itemsSummary       String?   @db.Text
+  totalAmount        Int
+  currency           String    @default("PKR")
+  status             String    @default("pending") // "pending", "confirmed", "cancelled", "address_updated"
+  confirmationSentAt DateTime?
+  confirmedAt        DateTime?
+  cancelledAt        DateTime?
+  cancelReason       String?
+  syncedAt           DateTime?
+  syncError          String?   @db.Text
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([businessId, platform, externalOrderId])
+  @@index([businessId, status])
+  @@index([customerPhone])
 }
 

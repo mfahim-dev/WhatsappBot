@@ -8,6 +8,7 @@ export type RealtimeEventType =
   | 'lead.updated'
   | 'appointment.updated'
   | 'reminder.updated'
+  | 'order.updated'
   | 'message.status'
   | 'connected';
 

@@ -132,6 +132,12 @@ export default function ConversationsPage() {
           <header className="flex flex-col gap-3 border-b border-line px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <div><div className="flex items-center gap-2"><h2 className="font-semibold">{selected.customerName || `+${selected.customerPhoneNumber}`}</h2>{selected.appointmentRequested && <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-1 text-[11px] font-semibold text-[#a65540]"><CalendarCheck size={12} />Lead</span>}</div><p className="mt-1 text-xs text-subtle">+{selected.customerPhoneNumber}</p></div>
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+              <a
+                href={`/dashboard/appointments?book=1&name=${encodeURIComponent(selected.customerName || '')}&phone=${encodeURIComponent(selected.customerPhoneNumber)}&conversationId=${encodeURIComponent(selected.id)}`}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-surface-subtle sm:flex-none"
+              >
+                <CalendarCheck size={14} className="text-brand" /> Book slot
+              </a>
               <button onClick={() => setTemplateModalOpen(true)} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-surface-subtle sm:flex-none"><FileText size={14} className="text-brand" /> Send template</button>
               <button onClick={toggleTakeover} className={`inline-flex flex-1 items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold sm:flex-none ${selected.isHumanTakeover ? 'bg-[#e6f0ea] text-brand-mid' : 'bg-[#f7e9e4] text-[#9d4b38]'}`}>{selected.isHumanTakeover ? <PlayCircle size={15} /> : <PauseCircle size={15} />}{selected.isHumanTakeover ? 'Resume assistant' : 'Take over'}</button>
             </div>

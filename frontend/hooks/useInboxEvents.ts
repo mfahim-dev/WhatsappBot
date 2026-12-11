@@ -18,6 +18,7 @@ export interface InboxEventsOptions {
   onStatus?: (data?: any) => void
   onAppointment?: (data?: any) => void
   onReminder?: (data?: any) => void
+  onOrder?: (data?: any) => void
 }
 
 export function useInboxEvents(
@@ -82,6 +83,9 @@ export function useInboxEvents(
         if (parsed.type === 'reminder.updated') {
           handler.onReminder?.(parsed.data)
         }
+        if (parsed.type === 'order.updated') {
+          handler.onOrder?.(parsed.data)
+        }
       } catch {
         // Ignore unparseable frames (like heartbeats)
       }
@@ -99,6 +103,7 @@ export function useInboxEvents(
       'lead.updated',
       'appointment.updated',
       'reminder.updated',
+      'order.updated',
       'message.status',
     ]
 

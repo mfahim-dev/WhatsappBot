@@ -78,13 +78,14 @@ npm run create-admin -- owner@yourdomain.com 'StrongPass123!' 'Website Owner'
 2. Add environment variables in Vercel:
 
 ```env
-NEXT_PUBLIC_API_URL=https://YOUR_API_DOMAIN/api
+BACKEND_ORIGIN=https://YOUR_API_DOMAIN
+NEXT_PUBLIC_API_URL=/api
 LEGAL_OPERATOR_NAME=Your Business Name
 LEGAL_CONTACT_EMAIL=support@yourdomain.com
 LEGAL_JURISDICTION=Pakistan
 ```
 
-3. Note on cookies across domains: Because auth uses an `httpOnly` cookie (`SameSite=Lax`, `Secure` in production), place the frontend and API under the **same parent domain** (e.g., `app.yourdomain.com` and `api.yourdomain.com`) or proxy `/api/*` through Vercel rewrites so cookies are first-party.
+3. **First-party auth cookies out of the box:** Setting `BACKEND_ORIGIN` + `NEXT_PUBLIC_API_URL=/api` enables the built-in Next.js rewrite in `frontend/next.config.mjs` (`/api/*` → `${BACKEND_ORIGIN}/api/*`), so `httpOnly` `SameSite=Lax` login cookies work seamlessly even on `.vercel.app` before attaching a custom domain.
 
 ---
 
@@ -97,7 +98,7 @@ LEGAL_JURISDICTION=Pakistan
    ```
 3. Set **Verify Token** to your exact `WHATSAPP_WEBHOOK_VERIFY_TOKEN` value and subscribe to the **`messages`** webhook field.
 4. Generate a **Permanent System User Access Token** in Meta Business Settings (with `whatsapp_business_messaging` and `whatsapp_business_management` permissions).
-5. In your app's **Business Setup → Step 6 (Review & Connect)**, expand **Advanced: Configure custom Meta Cloud API credentials** and enter:
+5. In your app's **Business Setup → Step 6 (Review & Connect)**, either click **Connect WhatsApp with Meta** (if Embedded Signup is configured) or expand **Advanced: Configure custom Meta Cloud API credentials** and enter:
    - Business WhatsApp Number (digits with country code, e.g. `923001234567`)
    - Phone Number ID
    - WhatsApp Business Account ID
@@ -116,7 +117,7 @@ Meta requires approved Utility templates when initiating automated reminders mor
 
 ## 5. Closing Your First 3–5 Pakistan Pilot Clients
 
-1. Create a demo clinic profile in **Business Setup** (select **Aesthetic Clinic**, set **Workflow Mode = Appointments & Reminders**, add real PKR pricing + hours).
+1. Create a demo clinic profile in **Business Setup** using a **60-second demo preset** (select **Aesthetic Clinic (PK)**, edit the prospect's real PKR pricing + hours).
 2. Open **`/dashboard/test-assistant`** and use **Send a personalized client demo**:
    - Enter the prospect's name, clinic name, and WhatsApp number.
    - Click **Create demo link** → **Send on WhatsApp** to open a prefilled English or Roman Urdu pitch with their private `/demo/<token>` sandbox link (including clickable appointment slots + 24h reminder preview at \$0 AI cost).
@@ -124,9 +125,11 @@ Meta requires approved Utility templates when initiating automated reminders mor
 
 ---
 
-## 6. Phase 2 Readiness (Next Milestone)
+## 6. Phase 2 Features (Ready to Activate)
 
-The schema and architecture are already prepared for Phase 2 without breaking migrations:
-- **`Business.workflowMode`** already supports `'cod_confirmation'` for snapping Shopify / WooCommerce COD order verification into the same BullMQ worker.
-- **Paddle (Global USD)** will plug cleanly into `BillingService` alongside Raast PKR manual billing.
-- **Meta Embedded Signup** will populate the same encrypted `whatsappPhoneNumberId`, `whatsappBusinessId`, and `whatsappAccessToken` fields on `Business`.
+All Phase 2 modules are built into this codebase and activate via environment variables:
+
+- **Shopify / WooCommerce COD Confirmation (`/dashboard/orders`):** Set `BACKEND_PUBLIC_URL=https://YOUR_API_DOMAIN`, connect your store in **COD Orders → Shopify & WooCommerce**, and paste the generated HMAC-verified webhook URL into Shopify/WooCommerce.
+- **Global USD Billing via Paddle (`/dashboard/billing`):** Set `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `PADDLE_ENVIRONMENT`, and `PADDLE_PRICE_STARTER_USD` / `PADDLE_PRICE_GROWTH_USD` / `PADDLE_PRICE_SCALE_USD`, and point Paddle webhooks to `https://YOUR_API_DOMAIN/api/billing/paddle/webhook`.
+- **Meta Embedded Signup (60s self-serve onboarding):** Set `META_APP_ID`, `META_APP_SECRET`, and `META_EMBEDDED_SIGNUP_CONFIG_ID` on the backend (and matching `NEXT_PUBLIC_META_*` on Vercel).
+

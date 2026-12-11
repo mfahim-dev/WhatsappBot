@@ -156,6 +156,67 @@ export function createAutomationJobProcessor(
       }
     }
 
+    // Cancel stale 24h lead follow-up if the lead already converted/lost, booked an appointment, or staff took over.
+    if (reminder.type === 'lead_followup_24h' && reminder.leadId) {
+      const [lead, existingAppt, conv] = await Promise.all([
+        prisma.lead.findUnique({ where: { id: reminder.leadId }, select: { status: true } }),
+        prisma.appointment.findFirst({
+          where: {
+            businessId: business.id,
+            customerPhone: reminder.customerPhone,
+            status: { in: ['pending', 'confirmed'] },
+            slotStart: { gte: new Date() },
+          },
+          select: { id: true },
+        }),
+        reminder.conversationId
+          ? prisma.conversation.findUnique({
+              where: { id: reminder.conversationId },
+              select: { isHumanTakeover: true },
+            })
+          : Promise.resolve(null),
+      ]);
+
+      if (
+        !lead ||
+        lead.status === 'won' ||
+        lead.status === 'lost' ||
+        existingAppt ||
+        conv?.isHumanTakeover
+      ) {
+        await prisma.scheduledReminder.update({
+          where: { id: reminder.id },
+          data: { status: 'cancelled', error: 'Lead already handled or booked' },
+        });
+        publishBusinessEvent({
+          type: 'reminder.updated',
+          businessId: business.id,
+          data: { reminderId: reminder.id, status: 'cancelled' },
+        });
+        return { skipped: true, reason: 'lead_already_handled' };
+      }
+    }
+
+    // Cancel stale COD order confirmation/reminder if the order was already confirmed or cancelled.
+    if ((reminder.type === 'cod_confirmation' || reminder.type === 'cod_reminder') && reminder.codOrderId) {
+      const order = await prisma.codOrder.findUnique({
+        where: { id: reminder.codOrderId },
+        select: { status: true },
+      });
+      if (!order || order.status !== 'pending') {
+        await prisma.scheduledReminder.update({
+          where: { id: reminder.id },
+          data: { status: 'cancelled', error: `COD order is ${order?.status || 'missing'}` },
+        });
+        publishBusinessEvent({
+          type: 'reminder.updated',
+          businessId: business.id,
+          data: { reminderId: reminder.id, status: 'cancelled' },
+        });
+        return { skipped: true, reason: `cod_order_${order?.status || 'missing'}` };
+      }
+    }
+
     await prisma.scheduledReminder.update({
       where: { id: reminder.id },
       data: { status: 'processing', error: null },
@@ -282,6 +343,20 @@ export function createAutomationJobProcessor(
             data: appointmentPatch,
           });
         }
+      }
+
+      if (reminder.codOrderId && reminder.type === 'cod_confirmation') {
+        await prisma.codOrder
+          .update({
+            where: { id: reminder.codOrderId },
+            data: { confirmationSentAt: now, conversationId },
+          })
+          .catch(() => undefined);
+        publishBusinessEvent({
+          type: 'order.updated',
+          businessId: business.id,
+          data: { orderId: reminder.codOrderId },
+        });
       }
 
       publishBusinessEvent({

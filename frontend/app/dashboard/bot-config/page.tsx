@@ -146,7 +146,7 @@ export default function BotConfigPage() {
           <div className="min-h-[470px] p-6 sm:p-9">
             {error && <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">{error}</div>}
             {saved && <div className="mb-6 flex items-center gap-2 rounded-2xl border border-[#cde1d5] bg-brand-soft px-5 py-4 text-sm text-[#276046]"><CheckCircle2 size={17} />Progress saved.</div>}
-            {step === 0 && <BusinessStep form={form} set={set} />}
+            {step === 0 && <BusinessStep form={form} set={set} applyPreset={(preset) => { setSaved(false); setForm((current) => ({ ...current, ...preset })) }} />}
             {step === 1 && <OfferingsStep form={form} set={set} />}
             {step === 2 && <OperationsStep form={form} set={set} />}
             {step === 3 && <LeadsStep form={form} set={set} />}
@@ -165,7 +165,33 @@ export default function BotConfigPage() {
 
 function PageLoadingShell({ eyebrow, title }: { eyebrow: string; title: string }) { return <div className="mx-auto max-w-6xl"><p className="page-eyebrow">{eyebrow}</p><h1 className="page-title mt-2 text-4xl sm:text-5xl">{title}</h1><div className="mt-8 grid animate-pulse gap-6 lg:grid-cols-[250px_1fr]"><div className="h-[430px] rounded-3xl bg-brand/15" /><div className="h-[590px] rounded-3xl bg-white card-shadow" /></div></div> }
 
-function BusinessStep({ form, set }: StepProps) { return <StepIntro icon={<Building2 />} title="Tell us what the business does" text="This information gives the assistant context and helps choose the correct safety rules."><div className="grid gap-5 sm:grid-cols-2"><Field label="Business name" required value={form.name} onChange={(value) => set('name', value)} placeholder="Example Aesthetics" /><Select label="Business type" value={form.industry} onChange={(value) => set('industry', value)} options={industries} /></div><Area rows={5} label="Short business description" value={form.description} onChange={(value) => set('description', value)} placeholder="Describe the customers you serve and the products or services you provide." /></StepIntro> }
+function BusinessStep({ form, set, applyPreset }: StepProps & { applyPreset: (preset: Partial<FormState>) => void }) {
+  return (
+    <StepIntro icon={<Building2 />} title="Tell us what the business does" text="This information gives the assistant context and helps choose the correct safety rules.">
+      <div className="rounded-2xl border border-line bg-surface-subtle/70 p-4">
+        <p className="text-xs font-semibold uppercase tracking-wider text-brand">Quick-fill 60-second demo presets</p>
+        <p className="mt-1 text-xs text-muted">Pre-load realistic services, PKR pricing, FAQs, and workflow mode for instant prospect demos.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {demoPresets.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() => applyPreset(preset.values)}
+              className="rounded-full border border-line bg-white px-3.5 py-1.5 text-xs font-semibold text-ink transition hover:border-brand hover:text-brand"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Field label="Business name" required value={form.name} onChange={(value) => set('name', value)} placeholder="Example Aesthetics" />
+        <Select label="Business type" value={form.industry} onChange={(value) => set('industry', value)} options={industries} />
+      </div>
+      <Area rows={5} label="Short business description" value={form.description} onChange={(value) => set('description', value)} placeholder="Describe the customers you serve and the products or services you provide." />
+    </StepIntro>
+  )
+}
 function OfferingsStep({ form, set }: StepProps) {
   const updateStructured = (value: FormState['structuredKnowledge']) => set('structuredKnowledge', value)
   const services = form.structuredKnowledge.services
@@ -192,8 +218,8 @@ function LeadsStep({ form, set }: StepProps) {
           onChange={(value) => set('workflowMode', value)}
           options={[
             ['appointments', 'Appointments & WhatsApp reminders (Phase 1)'],
+            ['cod_confirmation', 'COD order confirmation — Shopify/WooCommerce (Phase 2)'],
             ['general', 'General Q&A & lead capture'],
-            ['cod_confirmation', 'COD order confirmation (Phase 2 preview)'],
           ]}
         />
         <Select
@@ -217,7 +243,94 @@ function LeadsStep({ form, set }: StepProps) {
 function AssistantStep({ form, set }: StepProps) { return <StepIntro icon={<Bot />} title="Choose how the assistant communicates" text="Keep the name friendly, the welcome message short, and custom rules specific."><div className="grid gap-5 sm:grid-cols-2"><Field label="Assistant name" required value={form.assistantName} onChange={(value) => set('assistantName', value)} placeholder="Business Assistant" /><Select label="Conversation language" value={form.language} onChange={(value) => set('language', value)} options={[['english', 'English'], ['urdu', 'Urdu'], ['roman_urdu', 'Roman Urdu']]} /></div><Area label="Welcome message" value={form.welcomeMessage} onChange={(value) => set('welcomeMessage', value)} placeholder="Thank you for contacting us. How can we help you today?" /><Area rows={5} label="Additional assistant rules (optional)" value={form.systemPrompt} onChange={(value) => set('systemPrompt', value)} placeholder="For example: Keep replies warm and concise. Always offer a staff follow-up for treatment questions." /></StepIntro> }
 function ReviewStep({ form, set, businessId, readiness }: StepProps & { businessId: string | null; readiness: number }) {
   const [showAdvanced, setShowAdvanced] = useState(Boolean(form.whatsappPhoneNumber || form.whatsappPhoneNumberId))
+  const [embeddedStatus, setEmbeddedStatus] = useState('')
+  const [connectingMeta, setConnectingMeta] = useState(false)
   const isConnected = Boolean(form.whatsappPhoneNumber && form.whatsappPhoneNumberId)
+
+  const launchEmbeddedSignup = async () => {
+    if (!businessId) {
+      setEmbeddedStatus('Save your business profile first before launching Meta Embedded Signup.')
+      return
+    }
+    setConnectingMeta(true)
+    setEmbeddedStatus('')
+    try {
+      const cfgRes: any = await api.get('/whatsapp/embedded-signup/config')
+      const cfg = cfgRes.data
+      if (!cfg?.enabled || !cfg.appId || !cfg.configId) {
+        setEmbeddedStatus('Meta Embedded Signup requires META_APP_ID, META_APP_SECRET, and META_EMBEDDED_SIGNUP_CONFIG_ID on the server. Use Advanced credentials below for manual setup.')
+        return
+      }
+
+      const w = window as any
+      if (!w.FB) {
+        await new Promise<void>((resolve, reject) => {
+          const script = document.createElement('script')
+          script.src = 'https://connect.facebook.net/en_US/sdk.js'
+          script.async = true
+          script.onload = () => resolve()
+          script.onerror = () => reject(new Error('Could not load Meta SDK'))
+          document.body.appendChild(script)
+        })
+      }
+
+      w.FB.init({ appId: cfg.appId, autoLogAppEvents: true, xfbml: false, version: cfg.graphVersion || 'v23.0' })
+
+      let sessionWabaId = ''
+      let sessionPhoneId = ''
+      const onMetaMessage = (event: MessageEvent) => {
+        if (!event.origin.endsWith('facebook.com')) return
+        try {
+          const parsed = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
+          if (parsed?.type === 'WA_EMBEDDED_SIGNUP' && parsed.event === 'FINISH') {
+            sessionWabaId = parsed.data?.waba_id || ''
+            sessionPhoneId = parsed.data?.phone_number_id || ''
+          }
+        } catch {
+          // Ignore non-JSON frames
+        }
+      }
+      window.addEventListener('message', onMetaMessage)
+
+      w.FB.login(
+        async (response: any) => {
+          window.removeEventListener('message', onMetaMessage)
+          const code = response?.authResponse?.code
+          if (!code) {
+            setEmbeddedStatus('Meta signup popup was closed before completing authorization.')
+            setConnectingMeta(false)
+            return
+          }
+          try {
+            const done: any = await api.post('/whatsapp/embedded-signup/complete', {
+              businessId,
+              code,
+              wabaId: sessionWabaId || undefined,
+              phoneNumberId: sessionPhoneId || undefined,
+            })
+            const updated = done.data?.business
+            if (updated?.whatsappPhoneNumber) set('whatsappPhoneNumber', updated.whatsappPhoneNumber)
+            if (updated?.whatsappPhoneNumberId) set('whatsappPhoneNumberId', updated.whatsappPhoneNumberId)
+            if (updated?.whatsappBusinessId) set('whatsappBusinessId', updated.whatsappBusinessId)
+            setEmbeddedStatus('WhatsApp Business connected and webhooks subscribed automatically!')
+          } catch (err: any) {
+            setEmbeddedStatus(err?.error?.message || err?.message || 'Failed to finish Meta Embedded Signup.')
+          } finally {
+            setConnectingMeta(false)
+          }
+        },
+        {
+          config_id: cfg.configId,
+          response_type: 'code',
+          override_default_response_type: true,
+          extras: { setup: {}, featureType: '', sessionInfoVersion: '3' },
+        }
+      )
+    } catch (err: any) {
+      setEmbeddedStatus(err?.error?.message || err?.message || 'Could not launch Meta Embedded Signup.')
+      setConnectingMeta(false)
+    }
+  }
 
   return (
     <div className="space-y-7">
@@ -262,20 +375,38 @@ function ReviewStep({ form, set, businessId, readiness }: StepProps & { business
               <p className="mt-1 text-xs leading-5 text-[#6c7873]">
                 {isConnected
                   ? 'Your live WhatsApp business number is active and answering incoming customer queries.'
-                  : 'You can test customer questions in the Test Assistant for free. When you are ready to connect a real WhatsApp number, activate your Pilot Plan.'}
+                  : 'Connect your WhatsApp Business number in 60 seconds with Meta Embedded Signup, or test in the free simulator first.'}
               </p>
             </div>
           </div>
 
-          {!isConnected && (
-            <Link
-              href="/dashboard/billing"
-              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-brand px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#10372b]"
-            >
-              <Zap size={14} /> Activate Live WhatsApp
-            </Link>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {!isConnected && (
+              <button
+                type="button"
+                disabled={connectingMeta}
+                onClick={() => void launchEmbeddedSignup()}
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-brand px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#10372b] disabled:opacity-50"
+              >
+                <Zap size={14} /> {connectingMeta ? 'Connecting Meta…' : 'Connect WhatsApp with Meta'}
+              </button>
+            )}
+            {!isConnected && (
+              <Link
+                href="/dashboard/billing"
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-line bg-white px-4 py-2.5 text-xs font-semibold text-ink hover:bg-surface-subtle"
+              >
+                Activate Pilot Plan
+              </Link>
+            )}
+          </div>
         </div>
+
+        {embeddedStatus && (
+          <p className="mt-4 rounded-xl border border-line bg-white px-4 py-3 text-xs text-ink">
+            {embeddedStatus}
+          </p>
+        )}
 
         {/* Developer / Custom Meta Credentials Toggle */}
         <div className="mt-6 border-t border-line pt-4">
@@ -334,3 +465,116 @@ const industries = [
   ['ecommerce', 'Ecommerce store'], ['shop', 'Retail shop'], ['salon', 'Salon or spa'], ['real_estate', 'Real estate'],
   ['automotive', 'Automotive'], ['tutor', 'Education or tutor'], ['professional_services', 'Professional services'], ['other', 'Other / custom'],
 ] as const
+
+const demoPresets: Array<{ label: string; values: Partial<FormState> }> = [
+  {
+    label: 'Aesthetic Clinic (PK)',
+    values: {
+      name: 'Glow Aesthetics DHA',
+      industry: 'aesthetic_clinic',
+      description: 'Dermatologist-led skin, laser hair removal, and HydraFacial clinic in DHA Lahore.',
+      address: '2nd Floor, Plaza 45, Sector Y, DHA Phase 3, Lahore',
+      openingHours: 'Monday–Saturday: 11:00 AM – 8:00 PM\nSunday: Closed',
+      bookingInstructions: 'Ask for the patient name, preferred treatment, and preferred slot from available times. Confirm that our receptionist will send an automated reminder.',
+      assistantName: 'Aisha (Clinic Concierge)',
+      welcomeMessage: 'Assalam-o-Alaikum! Welcome to Glow Aesthetics DHA. How can I help you with treatments, prices, or booking an appointment?',
+      language: 'roman_urdu',
+      workflowMode: 'appointments',
+      timezone: 'Asia/Karachi',
+      structuredKnowledge: {
+        services: [
+          { name: 'HydraFacial MD', price: 'PKR 12,000', description: '45-min deep pore cleanse & glow' },
+          { name: 'Laser Hair Removal (Full Face)', price: 'PKR 6,500', description: 'FDA-approved diode laser per session' },
+          { name: 'Dermatologist Consultation', price: 'PKR 3,000', description: 'Skin analysis & treatment plan' },
+        ],
+        faqs: [
+          { question: 'Is female staff available?', answer: 'Yes, all laser and facial procedures are performed by trained female therapists.' },
+          { question: 'Do you accept cards or Raast?', answer: 'Yes, we accept Cash, Visa/Mastercard, and Raast transfer at reception.' },
+        ],
+      },
+      knowledgeBase: 'Free parking is available outside Sector Y Commercial. Please arrive 10 minutes before your slot.',
+    },
+  },
+  {
+    label: 'Dental Clinic (PK)',
+    values: {
+      name: 'Pearl Dental Studio',
+      industry: 'medical_clinic',
+      description: 'Family and cosmetic dentistry clinic specializing in scaling, whitening, braces, and implants.',
+      address: 'Suite 12, F-7 Markaz, Islamabad',
+      openingHours: 'Monday–Saturday: 10:00 AM – 7:00 PM\nSunday: Closed',
+      bookingInstructions: 'Ask for the patient name, dental concern, and preferred appointment slot.',
+      assistantName: 'Hina (Reception)',
+      welcomeMessage: 'Assalam-o-Alaikum! Welcome to Pearl Dental Studio. Ask about scaling, whitening, or book an appointment slot.',
+      language: 'english',
+      workflowMode: 'appointments',
+      timezone: 'Asia/Karachi',
+      structuredKnowledge: {
+        services: [
+          { name: 'Scaling & Polishing', price: 'PKR 8,000', description: 'Ultrasonic tartar removal & polish' },
+          { name: 'Teeth Whitening', price: 'PKR 25,000', description: 'Single-visit in-clinic LED whitening' },
+          { name: 'Dental Checkup', price: 'PKR 2,500', description: 'Consultation and X-ray assessment' },
+        ],
+        faqs: [
+          { question: 'Do you see walk-in patients?', answer: 'We recommend booking a slot so you have zero wait time, though urgent pain cases are prioritized.' },
+        ],
+      },
+      knowledgeBase: 'Appointments can be rescheduled free of charge with 4 hours notice.',
+    },
+  },
+  {
+    label: 'Salon & Spa (PK)',
+    values: {
+      name: 'Noir Beauty Lounge',
+      industry: 'salon',
+      description: 'Luxury ladies hair, party makeup, bridal studio, and manicure/pedicure lounge.',
+      address: 'Main Clifton Block 4, Karachi',
+      openingHours: 'Tuesday–Sunday: 11:00 AM – 9:00 PM\nMonday: Closed',
+      bookingInstructions: 'Ask for the client name, service needed, and preferred slot.',
+      assistantName: 'Zara',
+      welcomeMessage: 'Hello! Welcome to Noir Beauty Lounge. Ask about our hair, makeup packages, or open booking slots.',
+      language: 'roman_urdu',
+      workflowMode: 'appointments',
+      timezone: 'Asia/Karachi',
+      structuredKnowledge: {
+        services: [
+          { name: 'Signature Party Makeup', price: 'PKR 15,000', description: 'Includes lashes and hairstyling' },
+          { name: 'Keratin Protein Treatment', price: 'PKR 18,000', description: 'Starts from PKR 18,000 depending on length' },
+          { name: 'Spa Mani-Pedi', price: 'PKR 5,500', description: 'Relaxing exfoliation and polish' },
+        ],
+        faqs: [
+          { question: 'Is advance required for bridal booking?', answer: 'Yes, 30% advance via Raast/bank confirms bridal dates.' },
+        ],
+      },
+      knowledgeBase: 'Ladies-only studio with private bridal room.',
+    },
+  },
+  {
+    label: 'D2C COD Store (Shopify/Woo)',
+    values: {
+      name: 'Khaas Loom Studio',
+      industry: 'ecommerce',
+      description: 'Pakistani unstitched & pret clothing brand shipping nationwide via Cash on Delivery.',
+      address: 'Gulberg III, Lahore (Online Store — Nationwide Delivery)',
+      openingHours: 'Customer Support: Mon–Sat 10:00 AM – 8:00 PM',
+      bookingInstructions: 'Help with size guide, delivery timelines, and COD order confirmations. For new orders ask for product name, size, and city.',
+      assistantName: 'Khaas Support',
+      welcomeMessage: 'Assalam-o-Alaikum! Welcome to Khaas Loom Studio. Ask about sizes, delivery charges, or confirm your COD order here.',
+      language: 'roman_urdu',
+      workflowMode: 'cod_confirmation',
+      timezone: 'Asia/Karachi',
+      structuredKnowledge: {
+        services: [
+          { name: '3-Piece Embroidered Linen Suit', price: 'PKR 6,950', description: 'Available in XS, S, M, L' },
+          { name: '2-Piece Festive Pret', price: 'PKR 5,450', description: 'Ready to wear, nationwide COD' },
+        ],
+        faqs: [
+          { question: 'What are delivery charges?', answer: 'Flat PKR 250 nationwide. Free delivery on orders above PKR 5,000.' },
+          { question: 'What is the exchange policy?', answer: '7-day easy exchange for unused items with tags attached.' },
+        ],
+      },
+      knowledgeBase: 'Standard delivery takes 2–4 working days across Pakistan via TCS / PostEx. All COD orders are confirmed on WhatsApp before dispatch.',
+    },
+  },
+]
+

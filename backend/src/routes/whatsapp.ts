@@ -17,6 +17,7 @@ import { getStatusFailureReason, shouldApplyMessageStatus } from '../services/me
 import { publishBusinessEvent } from '../services/realtime.js';
 import { whatsappTemplateService } from '../services/whatsappTemplate.service.js';
 import { businessService } from '../services/business.service.js';
+import { metaEmbeddedSignupService } from '../services/metaEmbeddedSignup.service.js';
 
 const router = Router();
 
@@ -312,6 +313,45 @@ router.post(
       timestamp: new Date().toISOString(),
     };
 
+    res.status(200).json(response);
+  })
+);
+
+// GET: Meta Embedded Signup client configuration (Phase 2)
+router.get(
+  '/embedded-signup/config',
+  authMiddleware,
+  asyncHandler(async (_req: Request, res: Response) => {
+    const response: ApiResponse = {
+      success: true,
+      data: metaEmbeddedSignupService.getConfig(),
+      timestamp: new Date().toISOString(),
+    };
+    res.status(200).json(response);
+  })
+);
+
+// POST: Complete Meta Embedded Signup OAuth code exchange & auto-subscribe WABA webhooks
+router.post(
+  '/embedded-signup/complete',
+  authMiddleware,
+  asyncHandler(async (req: Request, res: Response) => {
+    if (!req.user) throw new AuthenticationError();
+    const { businessId, code, wabaId, phoneNumberId, displayPhoneNumber } = req.body || {};
+    if (!businessId || typeof businessId !== 'string') {
+      throw new ValidationError('businessId is required', { field: 'businessId' });
+    }
+    const data = await metaEmbeddedSignupService.completeSignup(businessId, req.user.userId, {
+      code,
+      wabaId,
+      phoneNumberId,
+      displayPhoneNumber,
+    });
+    const response: ApiResponse = {
+      success: true,
+      data,
+      timestamp: new Date().toISOString(),
+    };
     res.status(200).json(response);
   })
 );

@@ -124,7 +124,7 @@ export class BusinessService {
         workflowMode: true,
         timezone: true,
         appointmentConfig: true,
-        _count: { select: { conversations: true, leads: true, appointments: true } },
+        _count: { select: { conversations: true, leads: true, appointments: true, codOrders: true } },
       },
     });
 

@@ -121,13 +121,15 @@ describe('useInboxEvents hook', () => {
     )
   })
 
-  it('triggers onAppointment and onReminder when appointment/reminder events arrive', () => {
+  it('triggers onAppointment, onReminder, and onOrder when workflow events arrive', () => {
     const onAppointment = vi.fn()
     const onReminder = vi.fn()
+    const onOrder = vi.fn()
     renderHook(() =>
       useInboxEvents('biz-123', {
         onAppointment,
         onReminder,
+        onOrder,
       })
     )
     const instance = MockEventSource.instances[0]
@@ -141,9 +143,15 @@ describe('useInboxEvents hook', () => {
       businessId: 'biz-123',
       data: { reminderId: 'rem-1', status: 'sent' },
     })
+    instance.emitNamedEvent('order.updated', {
+      type: 'order.updated',
+      businessId: 'biz-123',
+      data: { orderId: 'ord-1', status: 'confirmed' },
+    })
 
     expect(onAppointment).toHaveBeenCalledWith({ appointmentId: 'appt-1', status: 'confirmed' })
     expect(onReminder).toHaveBeenCalledWith({ reminderId: 'rem-1', status: 'sent' })
+    expect(onOrder).toHaveBeenCalledWith({ orderId: 'ord-1', status: 'confirmed' })
   })
 
   it('closes EventSource when unmounted', () => {
