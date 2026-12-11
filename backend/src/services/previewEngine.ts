@@ -10,6 +10,7 @@ export type PreviewBusiness = {
   bookingInstructions: string | null;
   knowledgeBase: string;
   structuredKnowledge?: unknown;
+  upcomingSlots?: Array<{ label: string }>;
 };
 
 export type PreviewResult = {
@@ -68,8 +69,11 @@ export function evaluatePreviewResponse(business: PreviewBusiness, userMessage: 
   }
   if (patterns.booking.test(message)) {
     const instructions = business.bookingInstructions?.trim();
+    const baseReply = instructions ? `${copy(language).bookingPrefix} ${instructions}` : copy(language).bookingFallback;
+    const slots = (business.upcomingSlots || []).slice(0, 3).map((s) => s.label);
+    const slotSuffix = slots.length > 0 ? ` ${copy(language).slotsPrefix} ${slots.join(' | ')}.` : '';
     return {
-      content: instructions ? `${copy(language).bookingPrefix} ${instructions}` : copy(language).bookingFallback,
+      content: `${baseReply}${slotSuffix}`,
       intent: 'booking',
       safetyHandoff: false,
     };
@@ -140,6 +144,7 @@ function copy(language: PreviewLanguage) {
     paused: 'اسسٹنٹ فی الحال موقوف ہے۔ اسٹاف Conversations میں اس ٹیسٹ کو جاری رکھ سکتا ہے۔',
     bookingPrefix: 'دلچسپی کا شکریہ۔',
     bookingFallback: 'دلچسپی کا شکریہ۔ براہ کرم اپنا نام اور پسندیدہ وقت بتائیں تاکہ اسٹاف رابطہ کر سکے۔',
+    slotsPrefix: 'دستیاب اوقات:',
     location: (name: string, address: string) => `${name} کا پتہ ${address} ہے۔`,
     unknown: 'یہ معلومات محفوظ شدہ بزنس پروفائل میں موجود نہیں ہیں۔ براہ کرم Business Setup میں شامل کریں یا اسٹاف سے بات کریں۔',
   };
@@ -150,6 +155,7 @@ function copy(language: PreviewLanguage) {
     paused: 'Assistant filhal paused hai. Staff Conversations mein yeh test continue kar sakta hai.',
     bookingPrefix: 'Dilchaspi ka shukriya.',
     bookingFallback: 'Dilchaspi ka shukriya. Apna naam aur preferred time share karein taake staff follow up kar sake.',
+    slotsPrefix: 'Agle available slots:',
     location: (name: string, address: string) => `${name} ka address ${address} hai.`,
     unknown: 'Yeh information saved business profile mein mojood nahi hai. Business Setup mein add karein ya staff se baat karein.',
   };
@@ -160,6 +166,7 @@ function copy(language: PreviewLanguage) {
     paused: 'The assistant is paused. A staff member can continue this test from the Conversations inbox.',
     bookingPrefix: 'Thanks for your interest.',
     bookingFallback: 'Thanks for your interest. Please share your name and preferred time so our staff can follow up.',
+    slotsPrefix: 'Next available slots:',
     location: (name: string, address: string) => `${name} is located at ${address}.`,
     unknown: "I don't have that information in the saved business profile. Please add it in Business Setup or ask for a staff member.",
   };

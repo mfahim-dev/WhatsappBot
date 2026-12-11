@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { Bot, CreditCard, FlaskConical, LayoutDashboard, LogOut, MessagesSquare, Sparkles, Target } from 'lucide-react'
+import { Bot, CalendarClock, CreditCard, FlaskConical, LayoutDashboard, LogOut, MessagesSquare, Sparkles, Target } from 'lucide-react'
 import api from '@/lib/api'
 import { clearBusinessSelectionCache, useBusinessSelection } from '@/hooks/useBusinessSelection'
 import { ACTIVE_BUSINESS_KEY, setActiveBusinessId } from '@/lib/activeBusiness'
@@ -13,6 +13,7 @@ import Select from '@/components/ui/Select'
 const links = [
   ['/dashboard', 'Overview', 'Home', LayoutDashboard],
   ['/dashboard/bot-config', 'Business setup', 'Setup', Bot],
+  ['/dashboard/appointments', 'Appointments', 'Slots', CalendarClock],
   ['/dashboard/test-assistant', 'Test assistant', 'Test', FlaskConical],
   ['/dashboard/conversations', 'Conversations', 'Inbox', MessagesSquare],
   ['/dashboard/leads', 'Leads', 'Leads', Target],
@@ -53,7 +54,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <button onClick={() => void logout()} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm text-brand-soft hover:bg-white/10 hover:text-white"><LogOut size={18} />Sign out</button>
         </div>
       </aside>
-      <nav className="mobile-bottom-nav fixed inset-x-0 bottom-0 z-50 grid grid-cols-6 border-t border-line bg-white/95 px-1 pt-1.5 shadow-[0_-8px_30px_rgba(15,49,37,.10)] backdrop-blur-xl lg:hidden" aria-label="Dashboard navigation">
+      <nav className="mobile-bottom-nav fixed inset-x-0 bottom-0 z-50 grid grid-cols-7 border-t border-line bg-white/95 px-1 pt-1.5 shadow-[0_-8px_30px_rgba(15,49,37,.10)] backdrop-blur-xl lg:hidden" aria-label="Dashboard navigation">
         {links.map(([href, , mobileLabel, Icon]) => { const active = pathname === href; return <Link prefetch key={href} href={href} className={`flex min-w-0 flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-[10px] font-bold transition ${active ? 'text-brand' : 'text-subtle'}`}><span className={`grid h-7 w-9 place-items-center rounded-full ${active ? 'bg-brand-soft' : ''}`}><Icon size={17} /></span><span className="truncate">{mobileLabel}</span></Link> })}
       </nav>
       <main className="min-w-0 px-4 pb-28 pt-6 sm:px-8 sm:pt-8 lg:col-start-2 lg:px-12 lg:py-10">{children}</main>

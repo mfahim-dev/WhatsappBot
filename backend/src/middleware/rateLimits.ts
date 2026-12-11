@@ -13,6 +13,7 @@ export const RATE_LIMIT_POLICY = {
   signup: { windowMs: 60 * 60 * 1000, limit: 10 },
   login: { windowMs: 15 * 60 * 1000, limit: 10 },
   webhook: { windowMs: 60 * 1000, limit: 300 },
+  demo: { windowMs: 60 * 1000, limit: 30 },
 } as const;
 
 export const signupRateLimit = rateLimit({
@@ -40,6 +41,15 @@ export const webhookRateLimit = rateLimit({
   message: {
     success: false,
     error: { code: 'RATE_LIMIT_EXCEEDED', message: 'Webhook rate limit exceeded.' },
+  },
+});
+
+export const demoRateLimit = rateLimit({
+  ...commonOptions,
+  ...RATE_LIMIT_POLICY.demo,
+  message: {
+    success: false,
+    error: { code: 'RATE_LIMIT_EXCEEDED', message: 'Too many demo messages from this address. Please wait a minute.' },
   },
 });
 

@@ -6,6 +6,8 @@ export type RealtimeEventType =
   | 'takeover_updated'
   | 'conversation.updated'
   | 'lead.updated'
+  | 'appointment.updated'
+  | 'reminder.updated'
   | 'message.status'
   | 'connected';
 

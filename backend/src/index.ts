@@ -2,6 +2,7 @@ import './instrumentation.js';
 import * as Sentry from '@sentry/node';
 import { env } from './config/env.js';
 import { startMessageProcessor } from './workers/messageProcessor.js';
+import { closeAutomationQueue, startAutomationWorker } from './workers/automationWorker.js';
 import { prisma } from './config/database.js';
 import { logger } from './utils/logger.js';
 import { migrateLegacyWhatsAppTokens } from './services/tokenEncryptionMigration.js';
@@ -30,6 +31,7 @@ async function start() {
   await connectWithRetry();
   await migrateLegacyWhatsAppTokens();
   const worker = await startMessageProcessor();
+  const automationWorker = await startAutomationWorker();
   const server = app.listen(port, () => logger.info(`WhatsApp Assistant API listening on port ${port}`));
   let shuttingDown = false;
 
@@ -44,6 +46,8 @@ async function start() {
       new Promise<void>((resolve) => setTimeout(resolve, 10_000)),
     ]);
     await worker.close().catch((error) => logger.error('Failed to close message worker', { error: String(error) }));
+    await automationWorker.close().catch((error) => logger.error('Failed to close automation worker', { error: String(error) }));
+    await closeAutomationQueue().catch((error) => logger.error('Failed to close automation queue', { error: String(error) }));
     await disconnectRedis().catch((error) => logger.error('Failed to disconnect Redis', { error: String(error) }));
     await prisma.$disconnect().catch((error) => logger.error('Failed to disconnect database', { error: String(error) }));
     await Sentry.close(2_000);

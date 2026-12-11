@@ -72,6 +72,11 @@ model Business {
   messagesUsedThisMonth Int      @default(0)
   billingCycleStart     DateTime @default(now())
   
+  // Workflow & Automation Configuration
+  workflowMode          String   @default("general") // "general", "appointments", "cod_confirmation"
+  timezone              String   @default("Asia/Karachi")
+  appointmentConfig     Json?
+
   // Feature flags
   isActive              Boolean  @default(true)
   
@@ -80,6 +85,9 @@ model Business {
   webhookEvents         WebhookEvent[]
   payments              Payment[]
   leads                 Lead[]
+  appointments          Appointment[]
+  scheduledReminders    ScheduledReminder[]
+  demoLinks             DemoLink[]
   
   // Timestamps
   createdAt             DateTime @default(now())
@@ -232,3 +240,82 @@ model AdminAuditLog {
   @@index([adminId])
   @@index([targetType, targetId])
 }
+
+// ============= APPOINTMENTS & AUTOMATED REMINDERS (PHASE 1) =============
+model Appointment {
+  id                String              @id @default(cuid())
+  businessId        String
+  business          Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  conversationId    String?
+  leadId            String?
+  customerName      String
+  customerPhone     String
+  serviceName       String?
+  slotStart         DateTime
+  slotEnd           DateTime
+  status            String              @default("pending") // "pending", "confirmed", "completed", "cancelled", "no_show"
+  source            String              @default("dashboard") // "dashboard", "whatsapp", "simulator"
+  notes             String?             @db.Text
+  confirmedAt       DateTime?
+  cancelledAt       DateTime?
+  cancelReason      String?
+  reminder24hSentAt DateTime?
+  reminder2hSentAt  DateTime?
+  followUpSentAt    DateTime?
+  reminders         ScheduledReminder[]
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([businessId, slotStart])
+  @@index([businessId, status])
+  @@index([customerPhone])
+}
+
+model ScheduledReminder {
+  id                String       @id @default(cuid())
+  businessId        String
+  business          Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointmentId     String?
+  appointment       Appointment? @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  conversationId    String?
+  customerPhone     String
+  type              String       // "confirmation", "reminder_24h", "reminder_2h", "followup"
+  channel           String       @default("whatsapp_text") // "whatsapp_text", "whatsapp_template"
+  templateName      String?
+  messageContent    String       @db.Text
+  scheduledFor      DateTime
+  status            String       @default("scheduled") // "scheduled", "processing", "sent", "failed", "cancelled"
+  bullJobId         String?      @unique
+  whatsappMessageId String?
+  sentAt            DateTime?
+  error             String?      @db.Text
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  @@index([businessId, status])
+  @@index([appointmentId])
+  @@index([scheduledFor])
+}
+
+// ============= PERSONALIZED DEMO LINKS (SALES PILOT) =============
+model DemoLink {
+  id                   String   @id @default(cuid())
+  businessId           String
+  business             Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  token                String   @unique
+  prospectName         String?
+  prospectBusinessName String?
+  prospectPhone        String?
+  customGreeting       String?  @db.Text
+  language             String?
+  isActive             Boolean  @default(true)
+  viewCount            Int      @default(0)
+  messageCount         Int      @default(0)
+  expiresAt            DateTime
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([businessId])
+  @@index([token])
+}
+

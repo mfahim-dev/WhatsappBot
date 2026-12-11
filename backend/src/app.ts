@@ -10,6 +10,8 @@ import billingRoutes from './routes/billing.js';
 import simulatorRoutes from './routes/simulator.js';
 import eventsRoutes from './routes/events.js';
 import adminRoutes from './routes/admin.js';
+import appointmentsRoutes from './routes/appointments.js';
+import demoRoutes from './routes/demo.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { requestMonitoring } from './middleware/requestMonitoring.js';
 import { checkDependencies } from './services/health.js';
@@ -53,6 +55,8 @@ export function createApp() {
   app.use('/api/billing', billingRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/simulator', simulatorRoutes);
+  app.use('/api/appointments', appointmentsRoutes);
+  app.use('/api/demo', demoRoutes);
   if (env.SENTRY_DSN) Sentry.setupExpressErrorHandler(app);
   app.use(errorHandler);
   return app;

@@ -36,6 +36,129 @@ export interface User {
   updatedAt: ISODateString
 }
 
+export type WorkflowMode = 'general' | 'appointments' | 'cod_confirmation'
+export type WeekdayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
+export type AppointmentStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'no_show'
+export type AppointmentSource = 'dashboard' | 'whatsapp' | 'simulator'
+export type ReminderType = 'confirmation' | 'reminder_24h' | 'reminder_2h' | 'followup'
+export type ReminderStatus = 'scheduled' | 'processing' | 'sent' | 'failed' | 'cancelled'
+
+export interface DaySchedule {
+  enabled: boolean
+  start: string // HH:mm (24h)
+  end: string   // HH:mm (24h)
+}
+
+export interface AppointmentConfig {
+  enabled: boolean
+  slotDurationMinutes: number
+  bufferMinutes: number
+  maxAdvanceDays: number
+  workingHours: Record<WeekdayKey, DaySchedule>
+  reminder24hEnabled: boolean
+  reminder2hEnabled: boolean
+  followUpEnabled: boolean
+  followUpDelayHours: number
+  reminderTemplateName: string
+  followUpTemplateName: string
+  confirmationMessage: string
+}
+
+export interface AppointmentSlot {
+  start: ISODateString
+  end: ISODateString
+  label: string
+  date: string
+  available: boolean
+}
+
+export interface Appointment {
+  id: string
+  businessId: string
+  conversationId: string | null
+  leadId: string | null
+  customerName: string
+  customerPhone: string
+  serviceName: string | null
+  slotStart: ISODateString
+  slotEnd: ISODateString
+  status: AppointmentStatus | string
+  source: AppointmentSource | string
+  notes: string | null
+  confirmedAt: ISODateString | null
+  cancelledAt: ISODateString | null
+  cancelReason: string | null
+  reminder24hSentAt: ISODateString | null
+  reminder2hSentAt: ISODateString | null
+  followUpSentAt: ISODateString | null
+  reminders?: ScheduledReminder[]
+  createdAt: ISODateString
+  updatedAt: ISODateString
+}
+
+export interface ScheduledReminder {
+  id: string
+  businessId: string
+  appointmentId: string | null
+  conversationId: string | null
+  customerPhone: string
+  type: ReminderType | string
+  channel: 'whatsapp_text' | 'whatsapp_template' | string
+  templateName: string | null
+  messageContent: string
+  scheduledFor: ISODateString
+  status: ReminderStatus | string
+  bullJobId: string | null
+  whatsappMessageId: string | null
+  sentAt: ISODateString | null
+  error: string | null
+  createdAt: ISODateString
+  updatedAt: ISODateString
+}
+
+export interface AppointmentStats {
+  total: number
+  upcoming: number
+  pending: number
+  confirmed: number
+  completed: number
+  cancelled: number
+  noShow: number
+  remindersScheduled: number
+  remindersSent: number
+}
+
+export interface DemoLink {
+  id: string
+  businessId: string
+  token: string
+  prospectName: string | null
+  prospectBusinessName: string | null
+  prospectPhone: string | null
+  customGreeting: string | null
+  language: AssistantLanguage | string | null
+  isActive: boolean
+  viewCount: number
+  messageCount: number
+  expiresAt: ISODateString
+  createdAt: ISODateString
+  updatedAt: ISODateString
+}
+
+export interface PublicDemoProfile {
+  token: string
+  businessName: string
+  assistantName: string
+  industry: string
+  language: AssistantLanguage | string
+  welcomeMessage: string
+  prospectName: string | null
+  workflowMode: WorkflowMode | string
+  samplePrompts: string[]
+  upcomingSlots: AppointmentSlot[]
+  expiresAt: ISODateString
+}
+
 /** Complete persistence shape. Do not return whatsappAccessToken to clients. */
 export interface Business {
   id: string
@@ -64,6 +187,9 @@ export interface Business {
   monthlyMessageLimit: number
   messagesUsedThisMonth: number
   billingCycleStart: ISODateString
+  workflowMode?: WorkflowMode | string
+  timezone?: string
+  appointmentConfig?: AppointmentConfig | null
   isActive: boolean
   createdAt: ISODateString
   updatedAt: ISODateString
@@ -71,13 +197,13 @@ export interface Business {
 
 export type PublicBusiness = Omit<Business, 'whatsappAccessToken' | 'stripeCustomerId'> & {
   setupCompletion: number
-  _count?: { conversations: number; leads: number }
+  _count?: { conversations: number; leads: number; appointments?: number }
 }
 
 export type BusinessDashboardSummary = Pick<PublicBusiness,
   'id' | 'name' | 'industry' | 'assistantName' | 'whatsappPhoneNumber' | 'isBotPaused' |
-  'messagesUsedThisMonth' | 'monthlyMessageLimit' | 'setupCompletion'
-> & { _count: { conversations: number; leads: number } }
+  'messagesUsedThisMonth' | 'monthlyMessageLimit' | 'setupCompletion' | 'workflowMode' | 'timezone'
+> & { _count: { conversations: number; leads: number; appointments?: number } }
 
 export type BusinessConfigurationInput = {
   name: string
@@ -93,6 +219,8 @@ export type BusinessConfigurationInput = {
   assistantName: string
   welcomeMessage: string
   language: AssistantLanguage | string
+  workflowMode?: WorkflowMode | string
+  timezone?: string
   whatsappPhoneNumber: string
   whatsappPhoneNumberId: string
   whatsappBusinessId: string

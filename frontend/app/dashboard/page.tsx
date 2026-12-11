@@ -87,9 +87,10 @@ export default function DashboardPage() {
       </div>
 
       {/* Primary KPI Stats */}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat href="/dashboard/conversations" icon={<MessageCircle />} label="Conversations" value={business._count.conversations} detail="All customer threads" />
         <Stat href="/dashboard/leads" icon={<CalendarCheck />} label="Customer leads" value={business._count.leads} detail="Order, booking, or sales intent" />
+        <Stat href="/dashboard/appointments" icon={<CalendarCheck />} label="Appointments" value={business._count.appointments ?? 0} detail={business.workflowMode === 'appointments' ? 'Slots & reminders active' : 'Configure slots'} />
         <Stat icon={<PauseCircle />} label="Assistant status" value={business.isBotPaused ? 'Paused' : 'Active'} detail={business.whatsappPhoneNumber ? `+${business.whatsappPhoneNumber}` : 'WhatsApp not connected'} />
       </div>
 

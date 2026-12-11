@@ -15,6 +15,7 @@ export const RATE_LIMITS = {
 // Message queues
 export const QUEUE_NAMES = {
   MESSAGE_PROCESSOR: 'message-processor',
+  AUTOMATION_REMINDERS: 'automation-reminders',
   WEBHOOK_EVENTS: 'webhook-events',
   PAYMENT_WEBHOOK: 'payment-webhook',
 };

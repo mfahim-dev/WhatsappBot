@@ -18,6 +18,7 @@ const initial: FormState = {
   bookingInstructions: '', emergencyContact: '', knowledgeBase: '', systemPrompt: '',
   structuredKnowledge: { services: [], faqs: [] },
   assistantName: 'Business Assistant', welcomeMessage: 'Thank you for contacting us. How can we help you today?', language: 'english',
+  workflowMode: 'appointments', timezone: 'Asia/Karachi',
   whatsappPhoneNumber: '', whatsappPhoneNumberId: '', whatsappBusinessId: '', whatsappAccessToken: '', isBotPaused: false,
 }
 
@@ -181,7 +182,38 @@ function OfferingsStep({ form, set }: StepProps) {
   </StepIntro>
 }
 function OperationsStep({ form, set }: StepProps) { return <StepIntro icon={<MapPin />} title="Help customers find and contact you" text="Add the exact location and schedule staff can reliably honour."><Field label="Business address" required value={form.address} onChange={(value) => set('address', value)} placeholder="Building, street, area, city" /><Area label="Opening hours" value={form.openingHours} onChange={(value) => set('openingHours', value)} placeholder={'Monday–Saturday: 10am–7pm\nSunday: Closed'} /><Field label="Escalation contact (optional)" value={form.emergencyContact} onChange={(value) => set('emergencyContact', value)} placeholder="+92 300 0000000" /></StepIntro> }
-function LeadsStep({ form, set }: StepProps) { return <StepIntro icon={<ClipboardList />} title="Define what to collect from interested customers" text="These instructions guide the assistant when someone wants to book, order, request a quote, or speak to staff."><Area rows={8} label="Lead or booking instructions" value={form.bookingInstructions} onChange={(value) => set('bookingInstructions', value)} placeholder="Ask for the customer's name, interested service, preferred date and time, and phone number. Tell them staff will confirm availability." /><Tip>Avoid asking for sensitive medical or payment information in the first WhatsApp conversation.</Tip></StepIntro> }
+function LeadsStep({ form, set }: StepProps) {
+  return (
+    <StepIntro icon={<ClipboardList />} title="Define what to collect from interested customers" text="These instructions guide the assistant when someone wants to book, order, request a quote, or speak to staff.">
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Select
+          label="Automation workflow mode"
+          value={form.workflowMode || 'appointments'}
+          onChange={(value) => set('workflowMode', value)}
+          options={[
+            ['appointments', 'Appointments & WhatsApp reminders (Phase 1)'],
+            ['general', 'General Q&A & lead capture'],
+            ['cod_confirmation', 'COD order confirmation (Phase 2 preview)'],
+          ]}
+        />
+        <Select
+          label="Business timezone"
+          value={form.timezone || 'Asia/Karachi'}
+          onChange={(value) => set('timezone', value)}
+          options={[
+            ['Asia/Karachi', 'Pakistan (Asia/Karachi, PKT)'],
+            ['Asia/Dubai', 'UAE (Asia/Dubai, GST)'],
+            ['Europe/London', 'UK (Europe/London)'],
+            ['America/New_York', 'US Eastern (America/New_York)'],
+            ['UTC', 'UTC'],
+          ]}
+        />
+      </div>
+      <Area rows={7} label="Lead or booking instructions" value={form.bookingInstructions} onChange={(value) => set('bookingInstructions', value)} placeholder="Ask for the customer's name, interested service, preferred date and time, and phone number. Tell them staff will confirm availability." />
+      <Tip>Avoid asking for sensitive medical or payment information in the first WhatsApp conversation.</Tip>
+    </StepIntro>
+  )
+}
 function AssistantStep({ form, set }: StepProps) { return <StepIntro icon={<Bot />} title="Choose how the assistant communicates" text="Keep the name friendly, the welcome message short, and custom rules specific."><div className="grid gap-5 sm:grid-cols-2"><Field label="Assistant name" required value={form.assistantName} onChange={(value) => set('assistantName', value)} placeholder="Business Assistant" /><Select label="Conversation language" value={form.language} onChange={(value) => set('language', value)} options={[['english', 'English'], ['urdu', 'Urdu'], ['roman_urdu', 'Roman Urdu']]} /></div><Area label="Welcome message" value={form.welcomeMessage} onChange={(value) => set('welcomeMessage', value)} placeholder="Thank you for contacting us. How can we help you today?" /><Area rows={5} label="Additional assistant rules (optional)" value={form.systemPrompt} onChange={(value) => set('systemPrompt', value)} placeholder="For example: Keep replies warm and concise. Always offer a staff follow-up for treatment questions." /></StepIntro> }
 function ReviewStep({ form, set, businessId, readiness }: StepProps & { businessId: string | null; readiness: number }) {
   const [showAdvanced, setShowAdvanced] = useState(Boolean(form.whatsappPhoneNumber || form.whatsappPhoneNumberId))

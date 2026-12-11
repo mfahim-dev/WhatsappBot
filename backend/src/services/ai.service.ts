@@ -129,7 +129,15 @@ export class AIService {
       ? `\n\n<business_configured_instructions>\n${promptData(business.systemPrompt, 4_000)}\n</business_configured_instructions>`
       : '';
     const structured = formatStructuredKnowledge(business.structuredKnowledge);
-    const businessKnowledge = `\n\n<customer_public_business_information>\nBusiness: ${promptData(business.name)}\nBusiness type: ${promptData(business.industry)}\nDescription: ${promptData(business.description || 'Not supplied')}\nAddress: ${promptData(business.address || 'Not supplied')}\nOpening hours: ${promptData(business.openingHours || 'Not supplied')}\nLead, order, or booking instructions: ${promptData(business.bookingInstructions || 'Ask for the customer details needed for staff to follow up.')}\nKnowledge base:\n${promptData(business.knowledgeBase || 'No additional information supplied.')}${promptData(structured)}\n</customer_public_business_information>`;
+    let slotsBlock = '';
+    if (business.workflowMode === 'appointments') {
+      const { appointmentService } = await import('./appointment.service.js');
+      const upcomingSlots = await appointmentService.getUpcomingSlotsSummary(business.id, 6);
+      if (upcomingSlots.length > 0) {
+        slotsBlock = `\n\nNext available appointment slots (${promptData(business.timezone || 'Asia/Karachi')}):\n${upcomingSlots.map((slot) => `- ${slot.label}`).join('\n')}\nWhen a customer asks to book an appointment, offer up to 3 of these open slots and ask for their preferred slot and service.`;
+      }
+    }
+    const businessKnowledge = `\n\n<customer_public_business_information>\nBusiness: ${promptData(business.name)}\nBusiness type: ${promptData(business.industry)}\nDescription: ${promptData(business.description || 'Not supplied')}\nAddress: ${promptData(business.address || 'Not supplied')}\nOpening hours: ${promptData(business.openingHours || 'Not supplied')}\nLead, order, or booking instructions: ${promptData(business.bookingInstructions || 'Ask for the customer details needed for staff to follow up.')}\nKnowledge base:\n${promptData(business.knowledgeBase || 'No additional information supplied.')}${promptData(structured)}${promptData(slotsBlock)}\n</customer_public_business_information>`;
 
     return `${basePrompt}${customInstructions}${businessKnowledge}`;
   }

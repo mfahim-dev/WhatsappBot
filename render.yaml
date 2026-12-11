@@ -1,0 +1,45 @@
+services:
+  - type: web
+    name: whatsapp-assistant-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    plan: starter
+    healthCheckPath: /health/ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3001"
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: ENCRYPTION_SECRET
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ANTHROPIC_MODEL
+        value: claude-haiku-4-5-20251001
+      - key: META_APP_SECRET
+        sync: false
+      - key: WHATSAPP_WEBHOOK_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_GRAPH_VERSION
+        value: v23.0
+      - key: MANUAL_PAYMENT_ACCOUNT_TITLE
+        sync: false
+      - key: MANUAL_PAYMENT_BANK_NAME
+        sync: false
+      - key: MANUAL_PAYMENT_ACCOUNT_NUMBER
+        sync: false
+      - key: MANUAL_PAYMENT_IBAN
+        sync: false
+      - key: MANUAL_PAYMENT_RAAST_ID
+        sync: false
+      - key: SENTRY_DSN
+        sync: false

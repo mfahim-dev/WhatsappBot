@@ -38,8 +38,11 @@ The local application foundation is working:
 - optional Sentry error reporting for the API, worker, and Next.js frontend
 - encrypted PostgreSQL backups with checksum verification and optional S3-compatible upload
 - public Privacy Policy and Terms of Service pages
+- Phase 1 appointment slots & automated WhatsApp reminders/follow-ups (24h/2h reminders, post-visit follow-ups, CONFIRM/CANCEL WhatsApp reply handling on BullMQ)
+- personalized shareable client demo links (`/demo/<token>`) and 1-click WhatsApp demo sharing from `/dashboard/test-assistant`
+- production deployment configs (`backend/Dockerfile`, `railway.json`, `render.yaml`, `frontend/vercel.json`, `npm run preflight`, and [`DEPLOYMENT.md`](./DEPLOYMENT.md))
 
-Neon, Upstash, the backend health endpoint, and the frontend have been verified. The dashboard simulator can test saved business facts, lead capture, and human handoff without Meta verification. Live AI and WhatsApp messaging still require Anthropic and Meta credentials.
+Neon, Upstash, the backend health endpoint, and the frontend have been verified. The dashboard simulator can test saved business facts, lead capture, appointment slots, and human handoff without Meta verification. Live AI and WhatsApp messaging require Anthropic and Meta credentials (see [`DEPLOYMENT.md`](./DEPLOYMENT.md)).
 
 ## Architecture
 

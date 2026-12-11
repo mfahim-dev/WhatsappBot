@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import crypto from 'node:crypto';
 import { authMiddleware } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { prisma } from '../config/database.js';
@@ -9,6 +10,7 @@ import { getClaudeRates } from '../services/aiPricing.js';
 import { pausedResponse } from '../services/previewEngine.js';
 import { publishBusinessEvent } from '../services/realtime.js';
 import { businessService } from '../services/business.service.js';
+import { appointmentService } from '../services/appointment.service.js';
 import { consumeTenantRateLimit } from '../middleware/rateLimits.js';
 
 const router = Router();
@@ -41,10 +43,10 @@ router.get(
   asyncHandler(async (req: Request, res: Response) => {
     if (!req.user) throw new AuthenticationError();
 
-    const [business, conversation] = await Promise.all([
+    const [business, conversation, demoLinks] = await Promise.all([
       prisma.business.findFirst({
         where: { id: req.params.businessId, userId: req.user.userId },
-        select: { id: true, name: true, assistantName: true },
+        select: { id: true, name: true, assistantName: true, language: true, workflowMode: true },
       }),
       prisma.conversation.findFirst({
         where: {
@@ -54,13 +56,23 @@ router.get(
         },
         include: { messageHistory: { orderBy: { createdAt: 'asc' } } },
       }),
+      prisma.demoLink.findMany({
+        where: { businessId: req.params.businessId, isActive: true },
+        orderBy: { createdAt: 'desc' },
+        take: 15,
+      }),
     ]);
 
     if (!business) throw new NotFoundError('Business');
 
+    const upcomingSlots =
+      business.workflowMode === 'appointments'
+        ? await appointmentService.getUpcomingSlotsSummary(business.id, 6)
+        : [];
+
     res.json({
       success: true,
-      data: { status: getSimulatorStatus(), business, conversation },
+      data: { status: getSimulatorStatus(), business, conversation, upcomingSlots, demoLinks },
       timestamp: new Date().toISOString(),
     });
   })
@@ -101,7 +113,11 @@ router.post(
     const incoming = await prisma.message.create({
       data: { conversationId: conversation.id, role: 'user', content: text },
     });
-    const preview = aiService.generatePreviewResult(business, text);
+    const upcomingSlots =
+      business.workflowMode === 'appointments'
+        ? await appointmentService.getUpcomingSlotsSummary(business.id, 6)
+        : [];
+    const preview = aiService.generatePreviewResult({ ...business, upcomingSlots }, text);
     const bookingRequested = preview.intent === 'booking';
     const takeoverRequested = preview.intent === 'handoff';
 
@@ -211,6 +227,96 @@ router.delete(
     publishBusinessEvent({ type: 'conversation.updated', businessId: business.id });
 
     res.json({ success: true, data: { reset: true }, timestamp: new Date().toISOString() });
+  })
+);
+
+// GET /api/simulator/demos/:businessId — List shareable personalized demo links
+router.get(
+  '/demos/:businessId',
+  asyncHandler(async (req: Request, res: Response) => {
+    if (!req.user) throw new AuthenticationError();
+    const business = await prisma.business.findFirst({
+      where: { id: req.params.businessId, userId: req.user.userId },
+      select: { id: true },
+    });
+    if (!business) throw new NotFoundError('Business');
+
+    const demos = await prisma.demoLink.findMany({
+      where: { businessId: business.id },
+      orderBy: { createdAt: 'desc' },
+      take: 25,
+    });
+
+    res.json({ success: true, data: demos, timestamp: new Date().toISOString() });
+  })
+);
+
+// POST /api/simulator/demos/:businessId — Create personalized demo link for a prospect
+router.post(
+  '/demos/:businessId',
+  asyncHandler(async (req: Request, res: Response) => {
+    if (!req.user) throw new AuthenticationError();
+    const business = await prisma.business.findFirst({
+      where: { id: req.params.businessId, userId: req.user.userId },
+      select: { id: true, language: true },
+    });
+    if (!business) throw new NotFoundError('Business');
+
+    const prospectName = typeof req.body?.prospectName === 'string' ? req.body.prospectName.trim().slice(0, 100) : '';
+    const prospectBusinessName =
+      typeof req.body?.prospectBusinessName === 'string' ? req.body.prospectBusinessName.trim().slice(0, 120) : '';
+    const prospectPhone =
+      typeof req.body?.prospectPhone === 'string' ? req.body.prospectPhone.replace(/[^\d]/g, '').slice(0, 20) : '';
+    const customGreeting =
+      typeof req.body?.customGreeting === 'string' ? req.body.customGreeting.trim().slice(0, 500) : '';
+    const language =
+      typeof req.body?.language === 'string' && ['english', 'urdu', 'roman_urdu'].includes(req.body.language)
+        ? req.body.language
+        : business.language;
+    const rawDays = Number(req.body?.expiresInDays ?? 7);
+    const expiresInDays = Number.isFinite(rawDays) ? Math.min(Math.max(1, Math.round(rawDays)), 30) : 7;
+    const expiresAt = new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000);
+
+    const token = crypto.randomBytes(18).toString('base64url');
+    const demo = await prisma.demoLink.create({
+      data: {
+        businessId: business.id,
+        token,
+        prospectName: prospectName || null,
+        prospectBusinessName: prospectBusinessName || null,
+        prospectPhone: prospectPhone || null,
+        customGreeting: customGreeting || null,
+        language,
+        expiresAt,
+      },
+    });
+
+    res.status(201).json({ success: true, data: demo, timestamp: new Date().toISOString() });
+  })
+);
+
+// DELETE /api/simulator/demos/:businessId/:demoId — Revoke demo link
+router.delete(
+  '/demos/:businessId/:demoId',
+  asyncHandler(async (req: Request, res: Response) => {
+    if (!req.user) throw new AuthenticationError();
+    const business = await prisma.business.findFirst({
+      where: { id: req.params.businessId, userId: req.user.userId },
+      select: { id: true },
+    });
+    if (!business) throw new NotFoundError('Business');
+
+    const existing = await prisma.demoLink.findFirst({
+      where: { id: req.params.demoId, businessId: business.id },
+    });
+    if (!existing) throw new NotFoundError('Demo link');
+
+    await prisma.demoLink.update({
+      where: { id: existing.id },
+      data: { isActive: false },
+    });
+
+    res.json({ success: true, data: { revoked: true }, timestamp: new Date().toISOString() });
   })
 );
 

@@ -25,6 +25,9 @@ export class BusinessService {
       welcomeMessage?: string;
       language?: string;
       systemPrompt?: string;
+      workflowMode?: string;
+      timezone?: string;
+      appointmentConfig?: unknown;
     }
   ) {
     validateBusinessName(input.name);
@@ -38,6 +41,14 @@ export class BusinessService {
     if (existingBusiness) {
       throw new ConflictError('WhatsApp number already registered');
     }
+
+    const industry = input.industry || 'other';
+    const defaultWorkflowMode = ['aesthetic_clinic', 'medical_clinic', 'salon', 'tutor'].includes(industry)
+      ? 'appointments'
+      : 'general';
+    const workflowMode = input.workflowMode && ['general', 'appointments', 'cod_confirmation'].includes(input.workflowMode)
+      ? input.workflowMode
+      : defaultWorkflowMode;
 
     const businessId = crypto.randomUUID();
     const business = await prisma.business.create({
@@ -58,9 +69,12 @@ export class BusinessService {
         structuredKnowledge: input.structuredKnowledge as any,
         assistantName: input.assistantName || 'Business Assistant',
         welcomeMessage: input.welcomeMessage || 'Thank you for contacting us. How can we help you today?',
-        industry: input.industry || 'other',
+        industry,
         language: input.language || 'english',
         systemPrompt: input.systemPrompt || '',
+        workflowMode,
+        timezone: input.timezone || 'Asia/Karachi',
+        appointmentConfig: input.appointmentConfig as any,
       },
     });
 
@@ -107,7 +121,10 @@ export class BusinessService {
         welcomeMessage: true,
         language: true,
         isBotPaused: true,
-        _count: { select: { conversations: true, leads: true } },
+        workflowMode: true,
+        timezone: true,
+        appointmentConfig: true,
+        _count: { select: { conversations: true, leads: true, appointments: true } },
       },
     });
 
@@ -136,13 +153,16 @@ export class BusinessService {
       assistantName?: string;
       welcomeMessage?: string;
       isBotPaused?: boolean;
+      workflowMode?: string;
+      timezone?: string;
+      appointmentConfig?: unknown;
       whatsappPhoneNumber?: string;
       whatsappPhoneNumberId?: string;
       whatsappBusinessId?: string;
       whatsappAccessToken?: string;
     }
   ) {
-    const business = await this.getBusinessById(businessId, userId);
+    await this.getBusinessById(businessId, userId);
 
     if (updates.name) {
       validateBusinessName(updates.name);
@@ -150,6 +170,10 @@ export class BusinessService {
     if (updates.whatsappPhoneNumber) {
       validateWhatsAppPhoneNumber(updates.whatsappPhoneNumber);
     }
+
+    const workflowMode = updates.workflowMode && ['general', 'appointments', 'cod_confirmation'].includes(updates.workflowMode)
+      ? updates.workflowMode
+      : undefined;
 
     const allowedUpdates = {
       name: updates.name,
@@ -167,6 +191,9 @@ export class BusinessService {
       assistantName: updates.assistantName,
       welcomeMessage: updates.welcomeMessage,
       isBotPaused: updates.isBotPaused,
+      workflowMode,
+      timezone: updates.timezone,
+      appointmentConfig: updates.appointmentConfig as any,
       whatsappPhoneNumber: updates.whatsappPhoneNumber || undefined,
       whatsappPhoneNumberId: updates.whatsappPhoneNumberId || undefined,
       whatsappBusinessId: updates.whatsappBusinessId || undefined,
